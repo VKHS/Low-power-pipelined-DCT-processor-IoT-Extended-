@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Generate every figure in figures/ from the models in python/pdct and the results in
+artifact/data/evidence.json.
+
+    python3 scripts/make_figures.py              # all figures
+    python3 scripts/make_figures.py sfg timing   # selected figures
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from figs import style  # noqa: E402
+
+FIGS = {}
+
+
+def register(name, filename):
+    def deco(fn):
+        FIGS[name] = (fn, filename)
+        return fn
+    return deco
+
+
+def evidence() -> dict:
+    return json.loads((ROOT / "artifact" / "data" / "evidence.json").read_text(encoding="utf-8"))
+
+
+@register("sfg", "signal_flow_graph.png")
+def _sfg(path):
+    from figs import sfg
+    sfg.draw(path)
+
+
+@register("architecture", "pipeline_architecture.png")
+def _arch(path):
+    from figs import diagrams
+    diagrams.architecture(path)
+
+
+@register("rotation", "rotation_unit.png")
+def _rot(path):
+    from figs import diagrams
+    diagrams.rotation_unit(path, evidence())
+
+
+@register("timing", "pipeline_timing.png")
+def _timing(path):
+    from figs import timing
+    timing.draw(path, evidence())
+
+
+@register("processor2d", "processor_2d.png")
+def _p2d(path):
+    from figs import diagrams
+    diagrams.processor_2d(path)
+
+
+@register("dct16", "dct16_architecture.png")
+def _d16(path):
+    from figs import diagrams
+    diagrams.dct16(path, evidence())
+
+
+@register("accuracy8", "accuracy_8_16.png")
+def _acc8(path):
+    from figs import charts
+    charts.accuracy(path, evidence())
+
+
+@register("errors", "error_maps.png")
+def _errors(path):
+    from figs import charts
+    charts.error_maps(path)
+
+
+# ------------------------------------------------------------ 32-, 64- and 128-point processors
+@register("scalable", "scalable_architecture.png")
+def _scal(path):
+    from figs import extension
+    extension.architecture(path, evidence())
+
+
+@register("dct4", "dct4_units.png")
+def _dct4(path):
+    from figs import extension
+    extension.dct4_unit(path, evidence())
+
+
+@register("trot", "table_rotation_unit.png")
+def _trot(path):
+    from figs import extension
+    extension.table_unit(path, evidence())
+
+
+@register("fold", "stage1_memory.png")
+def _fold(path):
+    from figs import extension
+    extension.fold_memory(path, evidence())
+
+
+@register("accuracy", "accuracy.png")
+def _acc(path):
+    from figs import extension
+    extension.accuracy(path, evidence())
+
+
+@register("photos", "photographs.png")
+def _photos(path):
+    from figs import extension
+    extension.photographs(path, evidence())
+
+
+@register("compression", "zonal_compression.png")
+def _comp(path):
+    from figs import extension
+    extension.compression(path, evidence())
+
+
+@register("ladder", "resolution_ladder.png")
+def _ladder(path):
+    from figs import extension
+    extension.ladder(path, evidence())
+
+
+@register("switching", "switching_activity.png")
+def _switch(path):
+    from figs import extension
+    extension.switching(path, evidence())
+
+
+@register("resources", "resource_breakdown.png")
+def _res(path):
+    from figs import extension
+    extension.resources(path, evidence())
+
+
+@register("projection", "fpga_projection.png")
+def _proj(path):
+    from figs import extension
+    extension.projection(path, evidence())
+
+
+@register("verification", "verification_flow.png")
+def _ver(path):
+    from figs import extension
+    extension.verification(path, evidence())
+
+
+def main(argv) -> int:
+    style.setup()
+    out = ROOT / "figures"
+    out.mkdir(exist_ok=True)
+    names = argv or list(FIGS)
+    for n in names:
+        fn, filename = FIGS[n]
+        fn(out / filename)
+        print(f"figure: {n:13s} figures/{filename}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
