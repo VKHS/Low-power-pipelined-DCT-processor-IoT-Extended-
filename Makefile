@@ -2,7 +2,7 @@
 PY ?= python3
 export PYTHONPATH := $(CURDIR)/python
 
-.PHONY: all test smoke emit vectors rtl rtl-vsim hls matlab figures report artifact check selfcheck project clean
+.PHONY: all test smoke emit vectors rtl rtl-vsim hls matlab figures models models-check report artifact check selfcheck project clean
 
 all: test
 
@@ -35,6 +35,12 @@ matlab:                   ## MATLAB / Octave against every vector set
 
 figures:                  ## figures/*.png from the models and the build record
 	$(PY) scripts/make_figures.py
+
+models:                   ## ONNX graphs and HDF5 files of every processor (models/), with models/README.md
+	$(PY) scripts/make_models.py
+
+models-check:             ## the model files equal a rebuild; every vector set through the ONNX graphs
+	$(PY) scripts/make_models.py --check
 
 report:                   ## docs/results.md from the build record
 	$(PY) scripts/report.py > docs/results.md
