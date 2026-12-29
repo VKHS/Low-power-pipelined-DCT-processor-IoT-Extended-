@@ -204,6 +204,26 @@ def main() -> None:
                     red_rng(r["nj_per_sample"], r["low"]["nj_per_sample"], r["high"]["nj_per_sample"], 3),
                     red_rng(r["nj_per_transform"], r["low"]["nj_per_transform"], r["high"]["nj_per_transform"], 1)] for r in rows],
                   num(12))
+    ar = EV["area"]
+    A = {(r["n"], r["mode"], r["w"]): r for r in ar["rows"]}
+    lut = lambda q: q["lut"] + q["lut_ram"]                                                              # noqa: E731
+    p(f"**Cell counts of this repository's RTL**, synthesised with {ar['tool']} for Xilinx 7-series, the FPGA family of the paper (`{ar['flow'].split(',')[0]}`, out of "
+      "context, before placement, delay lines in flip-flops). No DSP slice, no block RAM. Each netlist was simulated and returned every word on its clock "
+      "(`python3 scripts/yosys_synth.py`):\n")
+    table(["Points", "Constants", "W", "LUT", "of these as memory", "FF", "CARRY4"],
+          [[r["n"], MODE_NAME[r["mode"]], r["w"], f"{lut(r):,}", r["lut_ram"], f"{r['ff']:,}", f"{r['carry4']:,}"] for r in ar["rows"] if r["netlist_simulation"]],
+          ["---:", "---"] + ["---:"] * 5)
+    p("What the longer processors add to the 16-point one, in LUTs: the cells of the RTL beside the projection, which puts the same units on top of the paper's own "
+      "16-point design (468 LUT at W = 8). The paper's design is denser than this repository's 16-point RTL, so the totals differ, and the added units can be compared:\n")
+    added = []
+    for mode in MODES:
+        for w in (8, 12, 16):
+            for m in (32, 64, 128):
+                q = next(r for r in f["rows"] if r["mode"] == mode and r["w"] == w and r["M"] == m)
+                base = q["lut_16part"]
+                added.append([m, MODE_NAME[mode], w, f"{lut(A[m, mode, w]) - lut(A[16, mode, w]):,}",
+                              red_rng(q["lut"] - base, q["low"]["lut"] - base, q["high"]["lut"] - base, 0)])
+    table(["Points", "Constants", "W", "added LUTs, RTL cells", "added LUTs, projected"], added, ["---:", "---"] + ["---:"] * 3)
     p("**Power, part by part** (WL = 8, nominal assumptions):\n")
     table(["Points", "Constants", "Static (mW)", "16-point part (mW)", "Added units (mW)", "Total (mW)", "γ"],
           [[r["M"], MODE_NAME[r["mode"]], red(f"{r['static']:.1f}"), red(f"{r['p16part']:.1f}"), red(f"{r['new']:.1f}"),

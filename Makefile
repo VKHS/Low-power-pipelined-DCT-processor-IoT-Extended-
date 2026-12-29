@@ -2,7 +2,7 @@
 PY ?= python3
 export PYTHONPATH := $(CURDIR)/python
 
-.PHONY: all test smoke emit vectors rtl rtl-vsim hls matlab figures models models-check report artifact check selfcheck project clean
+.PHONY: all test smoke emit vectors rtl rtl-vsim sweep synth hls matlab figures animations models models-check report artifact check selfcheck project clean
 
 all: test
 
@@ -21,6 +21,12 @@ vectors:                  ## regenerate the golden vectors
 rtl:                      ## Icarus Verilog against every vector set
 	$(PY) scripts/run_rtl.py
 
+sweep:                    ## Icarus Verilog: every length and constant set at W = 8 ... 16, with words made on the spot
+	$(PY) scripts/run_rtl.py --sweep
+
+synth:                    ## LUTs and flip-flops (Yosys, Xilinx 7-series), and a simulation of every netlist
+	$(PY) scripts/yosys_synth.py --out artifact/data/yosys_xc7.json
+
 rtl-vsim:                 ## the repository's Verilog simulator against every vector set (no tools needed)
 	$(PY) scripts/run_rtl_vsim.py
 
@@ -35,6 +41,9 @@ matlab:                   ## MATLAB / Octave against every vector set
 
 figures:                  ## figures/*.png from the models and the build record
 	$(PY) scripts/make_figures.py
+
+animations:               ## animations/*.gif and *.mp4 from the models (skia-python, ffmpeg, gifsicle; about ten minutes)
+	$(PY) scripts/make_animations.py
 
 models:                   ## ONNX graphs and HDF5 files of every processor (models/), with models/README.md
 	$(PY) scripts/make_models.py
@@ -51,6 +60,7 @@ artifact:                 ## recompute the build record and the results page
 check:                    ## recompute everything and compare with what is committed
 	$(PY) scripts/make_artifact.py --check
 	$(PY) scripts/report.py | diff -q - docs/results.md
+	$(PY) scripts/make_animations.py --check
 
 selfcheck:                ## the results page without a browser
 	node artifact/tests/selfcheck.js

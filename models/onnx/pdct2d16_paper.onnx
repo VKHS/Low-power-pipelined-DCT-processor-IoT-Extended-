@@ -1,4 +1,4 @@
-pdct.modelfiles1.0"se.liu.pdct(2ªBit-accurate model of the 2-D 16 x 16 DCT processor (row pass, transpose buffer, column pass) with the paper's constants, from the paper "Novel low-power pipelined DCT processor for real-time IoT applications" (Journal of Real-Time Image Processing 20, 49, 2023, doi:10.1007/s11554-023-01304-9) and its repository https://github.com/VKHS/-Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications-extended. The paper's 16-point processor: stage 1 folds the input; the even half is the 8-point graph on the halved sums; the odd half is the 8-point DCT-IV unit (stage A, rotation units O1-O4, stage 5). Inputs: x, signed 8-bit samples carried as int32 (blocks [frames, M, M], rows in raster order); W, the word length (int64 scalar, 8 ... 24). Outputs: X, the processor's output words (int32, two's complement, the same integers as the RTL, HLS and MATLAB models and the golden vectors); X_dct, the same scaled by (M/4) 2^-F, F = W - 10 to the orthonormal DCT-II. Integers are int64 inside; an arithmetic right shift by s is (z - (z & (2^s - 1))) / 2^s; the rounding primitives are local functions of the domain 'pdct' (rno1: von Neumann rounding; rno<s>: round half to odd; rne<s>: round half to even; rnd<s>: round half up). Node names give the place of every operation in the architecture. Traced from the repository's Python model, so the graph is that model operation for operation; checked against the golden vectors in ONNX Runtime.:—¹
+pdct.modelfiles1.0"se.liu.pdct(2ˆBit-accurate model of the 2-D 16 x 16 DCT processor (row pass, transpose buffer, column pass) with the paper's constants, from the paper "Novel low-power pipelined DCT processor for real-time IoT applications" (Journal of Real-Time Image Processing 20, 49, 2023, doi:10.1007/s11554-023-01304-9) and its repository https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended. The paper's 16-point processor: stage 1 folds the input; the even half is the 8-point graph on the halved sums; the odd half is the 8-point DCT-IV unit (stage A, rotation units O1-O4, stage 5). Inputs: x, signed 8-bit samples carried as int32 (blocks [frames, M, M], rows in raster order); W, the word length (int64 scalar, 8 ... 24). Outputs: X, the processor's output words (int32, two's complement, the same integers as the RTL, HLS and MATLAB models and the golden vectors); X_dct, the same scaled by (M/4) 2^-F, F = W - 10 to the orthonormal DCT-II. Integers are int64 inside; an arithmetic right shift by s is (z - (z & (2^s - 1))) / 2^s; the rounding primitives are local functions of the domain 'pdct' (rno1: von Neumann rounding; rno<s>: round half to odd; rne<s>: round half to even; rnd<s>: round half up). Node names give the place of every operation in the architecture. Traced from the repository's Python model, so the graph is that model operation for operation; checked against the golden vectors in ONNX Runtime.:—¹
 -
 xv1input/input_int64_1"Cast*	
 to 
@@ -2233,9 +2233,9 @@ $
 pdctrH
 title?2-D 16 x 16 DCT processor, the paper's constants (bit-accurate)r¸
 paper®AbdolVahab Khalili Sadaghiani, Behjat Forouzandeh. Novel low-power pipelined DCT processor for real-time IoT applications. Journal of Real-Time Image Processing 20, 49 (2023)r!
-doi10.1007/s11554-023-01304-9rv
+doi10.1007/s11554-023-01304-9rT
 
-repositoryhhttps://github.com/VKHS/-Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications-extendedr
+repositoryFhttps://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extendedr
 transform_size16r
 
 dimensions2r
@@ -2245,7 +2245,7 @@ dimensions2r
 fraction_bitsW - 10r5
 output_gain&1/4 (orthonormal 2-D DCT = 4 x output)rV
 latency_clocksDper-frame model (no cycle model of this processor in the repository)rQ
-source_sha256@f9826449392312fe886072454f6bb04f4617b2f7e7d5a401362f582348100957r
+source_sha256@4596ce795f6abfb034138f3d3a7ab5cfb79e296678feb27713756de757ff99a3r
 licenseMITÊ¸
 rne16"z*y:(t0"Constant*
 value*Jÿÿ       :

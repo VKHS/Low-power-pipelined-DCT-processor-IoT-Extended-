@@ -158,7 +158,8 @@ safe-scaling rule. `figures/processor_2d.png` shows the address maps and the blo
 
 ## 8. 16-point processor
 
-`pdct.core16`, `matlab/pdct16_fixed.m`, `hls pdct16_top` (no RTL here). Stage 1 forms
+`pdct.core16`, `matlab/pdct16_fixed.m`, `hls pdct16_top`; RTL: `rtl/gen/pdct16_paper.v` and
+`pdct16_fine.v` (section 19). Stage 1 forms
 s(n) = x(n) + x(15 − n) and d(n) = x(n) − x(15 − n). The even outputs X(2k) are the 8-point
 processor applied to s/2 (stages 2–5). The odd half is a DCT-IV of d computed as a folded FFT:
 e = d/2; the pairs (e3, e4) and (e1, e6) are combined and scaled by √2/2 (with a further ÷2), the
@@ -187,13 +188,17 @@ MATLAB and Python functions; the constant set is `MODE` / `PDCT_MODE` / `mode` (
 |---|---|---|
 | latency of the 8-point processor | 51 clocks (Table 3) | 19 clocks (the schedule above) |
 | RSD-2, RSD-3 | as drawn in Fig. 6 | three-term scale-downs with the gains the graph needs (section 6) |
-| 16-point processor | RTL on the FPGA (Table 4) | Python, MATLAB and HLS; no RTL |
+| 16-point processor | RTL on the FPGA (Table 4), latency 89 clocks | generated RTL (section 19), latency 62 clocks; Python, MATLAB and HLS |
 | FPGA figures | Tables 3 and 4 | not synthesised yet (`scripts/vivado_synth.tcl`; shown as pending) |
 
 
 # Part II: the 32-, 64- and 128-point processors
 
+![From 8 to 128 points, one processor inside the next](../animations/01_one_inside_the_next.gif)
+
 ## 11. Recursion and number format
+
+![Four folds make 128 points out of eight](../animations/02_four_folds.gif)
 
 The M-point processor (M = 32, 64, 128) is
 
@@ -211,6 +216,8 @@ processors, so every size uses W-bit words throughout and no word overflows
 the internal format (its input alignment is the identity).
 
 ## 12. Stage 1: one single-port memory of M/2 words
+
+![Eight seats for sixteen samples](../animations/03_eight_seats.gif)
 
 Stage 1 sees the frame in natural order. In the first half (p = 0 … M/2 − 1) it writes x(p) into the
 memory and reads, at the same address, the difference of the frame before; in the second half
@@ -261,6 +268,8 @@ unit (×1, e^{jπ/4}, ×1, e^{−jπ/4}); outputs in the order 0, 7, 4, 3, 6, 1,
 
 ## 14. Table rotation units
 
+![One unit, 32 angles, no multiplier](../animations/04_thirty_two_angles.gif)
+
 A table unit holds one entry per complex word of its period (`python/pdct/trot.py`):
 
 * **quadrant** q ∈ {0, 1, 2}: ×j^q by one negator and a swap, so that the micro-rotations cover
@@ -289,6 +298,8 @@ and 2 quote radius errors of 0.1 % to 1.1 %); the fine set shows where the datap
 
 ## 15. Shared micro-rotation pipelines
 
+![Two units, one pipeline](../animations/05_two_units_one_pipeline.gif)
+
 A table unit receives a (P, Q) pair every other clock, so two units whose pairs arrive on opposite
 clock parities share one micro-rotation pipeline: stage s works on unit A's pair when the clock
 parity matches A's and on unit P's otherwise, and every stage register holds a valid pair on every
@@ -299,6 +310,8 @@ when a pair reaches it. Pipelines per processor: 32 points 1 (A16 + P16), 64 poi
 (the DCT-IV of 64 has three table units: A64 + T64.16 share one, P64 has its own).
 
 ## 16. Leaves and clock enables
+
+![128 points, every register, every clock](../animations/06_every_register.gif)
 
 Unrolled, an M-point processor is a tree of stages 1 whose leaves are the 8-point core and the
 DCT-IV units of 8, 16, … M/2 points. Stage 1 sends one word per clock to one of its two children
@@ -354,7 +367,9 @@ interface is that of the 8-point core: `in_valid` is the clock enable of everyth
 of each frame in order and `out_index` = k. Parameters W, B_IN, F_IN; the constant set is part of
 the file. The test bench `sim/tb_pdct_stream.v` (Icarus Verilog) and `scripts/run_rtl_vsim.py`
 (the repository's cycle-based simulator) check every word, its index and the clock of the first
-output against the vectors.
+output against the vectors. `scripts/run_rtl.py --sweep` does the same for every length and
+constant set at W = 8 … 16 with words made on the spot, and `scripts/yosys_synth.py` for the
+netlists of FPGA cells.
 
 ## 20. HLS and MATLAB
 

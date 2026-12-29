@@ -6,13 +6,11 @@
 const EV = JSON.parse(document.getElementById('evidence').textContent);
 const VEC = JSON.parse(document.getElementById('vectors').textContent);
 const FPGA = JSON.parse(document.getElementById('fpga').textContent);
-if (FPGA) {                                         // measured Vivado figures present: the pending claim is no longer pending
-  const c = EV.claims.find((x) => x.basis === 'pending');
-  if (c) {
-    c.basis = 'measured';
-    c.claim = `Vivado results of this repository's RTL (${FPGA.device}, ${FPGA.tool}; ${FPGA.config}): ${FPGA.dsp} DSP, ${FPGA.lut} LUT, ${FPGA.ff} FF, ${Math.round(FPGA.fmax_mhz)} MHz maximum clock, ${FPGA.power_mw} mW.`;
-    c.evidence = 'artifact/data/fpga_measured.json, read from the Vivado reports';
-  }
+if (FPGA) {                                         // measured Vivado figures present: one more claim
+  EV.claims.push({ id: `E${EV.claims.length + 1}`, basis: 'measured',
+    claim: `Vivado results of this repository's RTL (${FPGA.device}, ${FPGA.tool}; ${FPGA.config}): ${FPGA.dsp} DSP, ${FPGA.lut} LUT, ${FPGA.ff} FF, ${Math.round(FPGA.fmax_mhz)} MHz maximum clock, ${FPGA.power_mw} mW.`,
+    evidence: 'artifact/data/fpga_measured.json, read from the Vivado reports',
+    reproduce: 'vivado -mode batch -source scripts/vivado_synth.tcl' });
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
 const MODES = ['paper', 'fine'];
@@ -517,7 +515,7 @@ function renderHero() {
   $('stat-proj').textContent = `${int(Math.round(p128.lut))} · ${fx(p128.mw, 0)}`;
   $('stat-proj').classList.add('proj');
   const nb = countBasis('built'), nl = countBasis('local'), nc = countBasis('ci') + countBasis('pending'), np = countBasis('paper'), nq = countBasis('projected');
-  $('hero-lede').textContent = `The paper's 16-point processor extended by recursive halving to 32, 64 and 128 points: stage 1 folds the input, the M/2-point processor takes the halved sums, a DCT-IV unit of M/2 points the differences. ${EV.claims.length} claims, each with its evidence and the command that reproduces it: ${nb} computed in this build, ${nl} checked on the build machine (RTL simulation, C simulation), ${nc} pending a CI run, ${np} quoted from the paper, ${nq} projected from the paper's measurements and this repository's counts (marked red; not measured).`;
+  $('hero-lede').textContent = `The paper's 16-point processor extended by recursive halving to 32, 64 and 128 points: stage 1 folds the input, the M/2-point processor takes the halved sums, a DCT-IV unit of M/2 points the differences. ${EV.claims.length} claims, each with its evidence and the command that reproduces it: ${nb} computed in this build, ${nl} checked on the build machine (RTL and netlist simulation, C simulation), ${nc} checked by CI jobs, ${np} quoted from the paper, ${nq} projected from the paper's measurements and this repository's counts (marked red; not measured).`;
   return () => {
     const okWords = VSETS.filter((n) => LIVE.sets[n].ok).reduce((a, n) => a + WORDS(n), 0);
     num.textContent = int(okWords);
@@ -1000,6 +998,22 @@ function renderHardware() {
       seg('W', [8, 12, 16].map((w) => [w, String(w)]), st.w, (v) => { st.w = v; paint(); }),
       seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), st.mode, (v) => { st.mode = v; paint(); })), box),
     note: 'Resources: the paper\'s 16-point design (468 LUT, 621 FF at WL = 8, scaled with W like this repository\'s 16-point RTL) plus the units the larger processors add, counted primitive by primitive from the generated RTL (±15 % for the mapping). Clock: the 16-point critical path (198 MHz) plus routing growth of τ per doubling of the LUT count, plus 0.114 ns per four bits of W on three carry chains. Power: static + the 16-point part (its measured dynamic power, clock share every clock, switching share on its 16 of M clocks) + the added units (energy per cell clock and per switched bit taken from the paper\'s 8-point processor). Energy per sample = P / f; PDP = P × latency in clocks, the paper\'s definition.' }));
+  const sa = { w: 8, mode: 'paper' }, boxA = h('div'), luts = (r) => r.lut + r.lut_ram;
+  const paintA = () => {
+    const at = (n) => EV.area.rows.find((r) => r.n === n && r.mode === sa.mode && r.w === sa.w);
+    boxA.replaceChildren(tableEl({ head: ['Points', 'LUT', 'of these as memory', 'FF', 'CARRY4', 'DSP', 'Block RAM', 'LUTs beyond 16 points', 'the same, projected', 'Netlist simulation'], num: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      rows: SIZES.map((n) => {
+        const r = at(n), q = FROWS.find((f) => f.M === n && f.mode === sa.mode && f.w === sa.w);
+        return [n, int(luts(r)), r.lut_ram, int(r.ff), int(r.carry4), r.dsp, r.bram, q ? int(luts(r) - luts(at(16))) : '–',
+          q ? projR(q.lut_new, q.low.lut - q.lut_16part, q.high.lut - q.lut_16part, 0) : '–', status(r.netlist_simulation ? 'pass' : 'fail', r.netlist_simulation ? 'pass' : 'differs')];
+      }) }, 'compact'));
+  };
+  paintA();
+  host.append(card({ title: `The RTL of this repository in FPGA cells (${EV.area.tool})`, sub: 'synthesised for Xilinx 7-series, the FPGA family of the paper, before placement; delay lines in flip-flops; not projected', fig: null,
+    extra: h('div', {}, h('div', { class: 'ctl' },
+      seg('W', [8, 12, 16].map((w) => [w, String(w)]), sa.w, (v) => { sa.w = v; paintA(); }),
+      seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), sa.mode, (v) => { sa.mode = v; paintA(); })), boxA),
+    note: 'The 16-point processor written here is larger than the design that the paper placed (468 LUT), and the projection starts from the paper\'s design, so its totals lie below those of this RTL. The LUTs beyond the 16-point processor can be compared. In the simulation every netlist returned every word of the models on its clock.' }));
   host.append(card({ title: 'Power, part by part (WL = 8, paper\'s constants, nominal assumptions)', fig: null,
     extra: tableEl({ head: ['Points', 'Static (mW)', '16-point part (mW)', 'Added units (mW)', 'Total (mW)', 'Clock share γ of the 16-point part'], num: [0, 1, 2, 3, 4, 5],
       rows: F.power_parts.filter((r) => r.mode === 'paper').map((r) => [r.M, proj(fx(r.static, 1)), proj(fx(r.p16part, 1)), proj(fx(r.new, 1)), proj(fx(r.total, 1)), fx(r.gamma, 3)]) }) }),
@@ -1016,7 +1030,7 @@ function renderHardware() {
   host.append(card({ title: 'Where the LUTs and flip-flops of the 128-point processor go (WL = 8)', sub: 'this repository\'s inventory of the generated RTL, unit by unit (counted, before any synthesis optimisation)', fig: null,
     extra: h('details', {}, h('summary', { text: `${BD.length} units` }), tableEl({ head: ['Unit', 'Part', 'LUT (logic)', 'LUT (memory)', 'FF', 'Adders'], num: [2, 3, 4, 5],
       rows: BD.map((r) => [r.unit, r.part === 'p16' ? '16-point part' : 'added', fx(r.lut, 0), fx(r.lut_mem, 0), fx(r.ff, 0), r.adders]) }, 'compact')),
-    note: 'The projection takes the 16-point part at the paper\'s measured 468 LUT and 621 FF instead of this inventory (which counts it at 1,635 LUT: constant multipliers that synthesis shrinks); the added units are counted as listed.' }));
+    note: 'The projection takes the 16-point part at the paper\'s measured 468 LUT and 621 FF instead of this inventory (which counts it at 1,635 LUT); the added units are counted as listed.' }));
 }
 
 /* ---- reproduce --------------------------------------------------------------------------- */
@@ -1028,6 +1042,8 @@ function renderReproduce() {
     ['pytest -q python/tests', 'unit tests: rounding, flow graphs, rotation units, ranges, cycle models, generated files up to date'],
     ['python3 scripts/run_rtl_vsim.py', 'every vector set through the RTL in the repository\'s cycle-based Verilog simulator (no tools needed)'],
     ['python3 scripts/run_rtl.py', 'every vector set through the Verilog test benches (Icarus Verilog)'],
+    ['python3 scripts/run_rtl.py --sweep', 'the Verilog of every length and constant set at every word length from 8 to 16 bits'],
+    ['python3 scripts/yosys_synth.py', 'LUTs and flip-flops of every processor (Yosys), and a simulation of every netlist'],
     ['python3 -m pdct info', 'constants, table units, rotation counts, timing and 1-D accuracy of every size'],
     ['python3 -m pdct project', 'the projected FPGA figures with their ranges (not measured)'],
     ['python3 scripts/run_hls_csim.py', 'the HLS kernels in C simulation against the same vectors'],

@@ -457,8 +457,11 @@ endmodule
                 body.append(f"    wire signed [WC-1:0] np_{st} = sv_{st}[0] ? (ip_{st} - iq_{st}) : (ip_{st} + iq_{st});")
                 body.append(f"    wire signed [WC-1:0] nq_{st} = sv_{st}[0] ? (iq_{st} + ip_{st}) : (iq_{st} - ip_{st});")
             else:
-                body.append(f"    wire signed [WC-1:0] rq_{st} = (iq_{st} >>> {sh}) + $signed({{1'b0, iq_{st}[{sh - 1}]}});")
-                body.append(f"    wire signed [WC-1:0] rp_{st} = (ip_{st} >>> {sh}) + $signed({{1'b0, ip_{st}[{sh - 1}]}});")
+                last = f"{sh - 1}"                       # the last bit shifted out; beyond the word it is the sign
+                if sh - 1 >= 8 + xs[0]:
+                    last = f"({sh - 1} < WC) ? {sh - 1} : WC - 1"
+                body.append(f"    wire signed [WC-1:0] rq_{st} = (iq_{st} >>> {sh}) + $signed({{1'b0, iq_{st}[{last}]}});")
+                body.append(f"    wire signed [WC-1:0] rp_{st} = (ip_{st} >>> {sh}) + $signed({{1'b0, ip_{st}[{last}]}});")
                 body.append(f"    wire signed [WC-1:0] np_{st} = sv_{st}[0] ? (ip_{st} - rq_{st}) : (ip_{st} + rq_{st});")
                 body.append(f"    wire signed [WC-1:0] nq_{st} = sv_{st}[0] ? (iq_{st} + rp_{st}) : (iq_{st} - rp_{st});")
             carry = f" S{st} <= sv_{st}[{n - 1 - st}:1];" if st < n - 1 else ""
@@ -695,12 +698,12 @@ module {T} #(
     output reg  signed [W-1:0]         out_data,
     output reg  [{KB - 1}:0]                 out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;      // positive numbers only: see pdct8_core
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     localparam LATENCY = {LAT};
 
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
     end else begin : g_right
         wire signed [B_IN+F_IN-1:0] h = {{in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],

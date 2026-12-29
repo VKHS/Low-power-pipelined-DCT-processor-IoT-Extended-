@@ -17,6 +17,7 @@ run() {   # name, command...
 }
 
 run "python: unit tests, generated files, vectors, build record" "$PY" -m pytest -q python/tests
+run "animations: made from the present scenes" "$PY" scripts/make_animations.py --check
 run "python: report equals docs/results.md" bash -c "$PY scripts/report.py | diff -q - docs/results.md"
 if "$PY" -c "import sys; sys.path.insert(0, 'scripts'); from modelfiles import hdf5; sys.exit(0 if hdf5.available() else 1)" 2>/dev/null; then
     run "models: ONNX graphs and HDF5 files equal a rebuild, every vector set through the graphs" \
@@ -31,6 +32,7 @@ else
 fi
 if command -v iverilog >/dev/null; then
     run "rtl: Icarus simulation of every streamed vector set" "$PY" scripts/run_rtl.py
+    run "rtl: every length and constant set at W = 8 ... 16" "$PY" scripts/run_rtl.py --sweep
 else
     run "rtl: repository simulator, 8-, 8 x 8-, 16-, 32-, 64-point sets (all sets: make rtl-vsim)" \
         "$PY" scripts/run_rtl_vsim.py p8_paper_w8 d2_paper_w12 p16_paper_w8 p32_paper_w8 p64_paper_w8

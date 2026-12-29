@@ -27,15 +27,17 @@ module pdct8_core #(
     output wire signed [W-1:0]      out_data,
     output reg  [2:0]               out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;           // < 0: rounding right shift by one
     localparam LATENCY = 19;
 
     // ---------------------------------------------------------------- input alignment
+    // The word has F = W - B_IN - 1 fraction bits.  The comparison is written with positive numbers
+    // only: tools that override parameters may treat them as unsigned (F_IN = -1 at W = 8).
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
-    end else begin : g_right                 // ALIGN = -1: /2 with von Neumann rounding
+    end else begin : g_right                 // one bit too many: / 2 with von Neumann rounding
         wire signed [B_IN+F_IN-1:0] h = {in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],
                                          in_data[1] | in_data[0]};
         assign x = h;

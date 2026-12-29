@@ -5,12 +5,19 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install
@@ -23,8 +30,8 @@ jobs:
   models:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install (HDF5 C library, ONNX Runtime, h5py, onnx)
@@ -39,11 +46,11 @@ jobs:
   artifact:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install (the versions recorded in artifact/data/evidence.json)
@@ -54,6 +61,8 @@ jobs:
         run: python scripts/make_artifact.py --check
       - name: Results report - docs/results.md equals the build record
         run: python scripts/report.py | diff - docs/results.md
+      - name: Animations were made from the present scenes and models
+        run: python scripts/make_animations.py --check
       - name: Results page - JavaScript checks against the vectors
         run: node artifact/tests/selfcheck.js artifact/index.html
       - name: Results page - every in-browser check passes (headless Chrome)
@@ -66,9 +75,14 @@ jobs:
   rtl:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Icarus Verilog and Verilator
-        run: sudo apt-get update && sudo apt-get install -y iverilog verilator
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Icarus Verilog, Verilator and the models
+        run: |
+          sudo apt-get update && sudo apt-get install -y iverilog verilator
+          pip install -e "python[test]"
       - name: Lint (Verilator)
         run: |
           verilator --lint-only -Wall -Wno-fatal -Irtl rtl/*.v --top-module pdct8_core
@@ -78,12 +92,14 @@ jobs:
             verilator --lint-only -Wall -Wno-fatal -Irtl rtl/pdct8_core.v rtl/pdct8_stage*.v rtl/pdct_rot.v rtl/pdct_ss2.v "$f" --top-module "$top"
           done
       - name: Simulate every streamed vector set
-        run: python3 scripts/run_rtl.py
+        run: python scripts/run_rtl.py
+      - name: Simulate every length and constant set at W = 8 ... 16
+        run: python scripts/run_rtl.py --sweep
 
   hls-csim:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: C simulation with the stand-in headers
         run: python3 scripts/run_hls_csim.py
       - name: C simulation with the official ap_int headers
@@ -94,7 +110,7 @@ jobs:
   octave:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install GNU Octave
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends octave
       - name: MATLAB model against the golden vectors
@@ -104,14 +120,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Yosys
-        run: sudo apt-get update && sudo apt-get install -y yosys
-      - name: Synthesis for Xilinx 7-series (every design, W = 8, 12, 16)
-        run: python3 scripts/yosys_synth.py --out build/yosys_xc7.json
-      - name: Record
-        run: cat build/yosys_xc7.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Yosys, Icarus Verilog and the models
+        run: |
+          sudo apt-get update && sudo apt-get install -y yosys iverilog
+          pip install -e "python[test]"
+      - name: Synthesis for Xilinx 7-series, a simulation of every netlist, and the stored counts
+        run: python scripts/yosys_synth.py --check --out build/yosys_xc7.json
+      - uses: actions/upload-artifact@v7
         with:
           name: yosys-xc7
           path: build/yosys_xc7.json

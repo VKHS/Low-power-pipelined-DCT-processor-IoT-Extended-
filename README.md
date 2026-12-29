@@ -1,8 +1,50 @@
 # 32-, 64- and 128-point extension of the novel low-power pipelined DCT processor
 
+[![ci](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended/actions/workflows/ci.yml/badge.svg)](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended/actions/workflows/ci.yml)
 [![paper](https://img.shields.io/badge/doi-10.1007%2Fs11554--023--01304--9-blue)](https://doi.org/10.1007/s11554-023-01304-9)
-[![base repository](https://img.shields.io/badge/base-8%20and%2016%20points-lightgrey)](https://github.com/VKHS/Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications)
+[![base repository](https://img.shields.io/badge/base-8%20and%2016%20points-lightgrey)](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**One processor for each length, one inside the next, from adders and shifts only: one sample in and one coefficient out in every clock.**
+
+![From 8 to 128 points: the 8-point processor of the paper, a memory that folds the frame and a unit for the odd coefficients, one inside the next](animations/01_one_inside_the_next.gif)
+
+[The method in motion](#the-method-in-motion) · [This repository](#this-repository) · [At a glance](#at-a-glance) · [Architecture](#architecture) ·
+[Accuracy](#accuracy) · [FPGA](#fpga-figures-projected-not-measured) · [Verification](#verification) · [Reproduce](#reproduce) · [Paper](#citation) ·
+[Publications](#publications)
+
+## The method in motion
+
+Every word and every register in these films comes from the models of this repository.
+
+**Four folds.** The difference of the halves gives every second coefficient. The sum is folded again.
+
+![A row of 128 pixels is folded four times; each fold sends its differences to a DCT-IV unit, and the coefficients fill up: 64 + 32 + 16 + 8 + 8](animations/02_four_folds.gif)
+
+**Eight seats for sixteen samples.** One memory of half a frame, one port: in every clock a word leaves its seat and another one sits down.
+
+![The memory of stage 1 of the 16-point processor, clock by clock](animations/03_eight_seats.gif)
+
+**One unit, 32 angles, no multiplier.** Eight turns of fixed size, left or right. The signs are the program.
+
+![All 32 angles of a table rotation unit, reached by eight shift-and-add turns each](animations/04_thirty_two_angles.gif)
+
+**Two units, one pipeline.** Each has a pair in every second clock only, so they take turns.
+
+![Two rotation units merge into one pipeline of micro-rotations that works in every stage and every clock](animations/05_two_units_one_pipeline.gif)
+
+**128 points, every register, every clock.** Only the yellow branch is enabled. Everything else holds its word.
+
+![Two frames of 128 samples in the longest processor, one picture per clock](animations/06_every_register.gif)
+
+**What the length is good for.** The same amount of numbers, larger blocks.
+
+![A photograph from 1,536 coefficients, in blocks of 8 by 8 to 128 by 128](animations/07_larger_blocks.gif)
+
+As MP4 for your slides, with sources and chapters: [`animations/`](animations/README.md). The 8-point processor in the same style:
+[base repository](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT#the-method-in-motion).
+
+## This repository
 
 The paper
 
@@ -12,7 +54,7 @@ The paper
 
 builds 8- and 16-point processors (modified Loeffler graph, multiple-delay-feedback butterflies with
 safe scaling, shared Gaussian-integer rotation units); the
-[base repository](https://github.com/VKHS/Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications)
+[base repository](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT)
 implements them. This repository extends the architecture to **32, 64 and 128 points** by recursive
 halving and carries the full implementation and evidence for every size:
 
@@ -52,6 +94,7 @@ design: [docs/implementation.md](docs/implementation.md); projection method:
 | LUT, WL = 8 | ${\color{red}\textsf{1,200\ [1,090\ to\ 1,310]}}$ | ${\color{red}\textsf{1,979\ [1,752\ to\ 2,206]}}$ | ${\color{red}\textsf{3,071\ [2,681\ to\ 3,461]}}$ | projected |
 | FF | ${\color{red}\textsf{1,227\ [1,136\ to\ 1,318]}}$ | ${\color{red}\textsf{1,849\ [1,665\ to\ 2,033]}}$ | ${\color{red}\textsf{2,814\ [2,485\ to\ 3,143]}}$ | projected |
 | RAMB18 / DSP | ${\color{red}\textsf{0\ /\ 0}}$ | ${\color{red}\textsf{0\ /\ 0}}$ | ${\color{red}\textsf{1\ /\ 0}}$ | projected |
+| LUT / FF of the Verilog written here, WL = 8 | 2,512 / 1,305 | 3,331 / 2,124 | 4,675 / 3,602 | Yosys, before placement; every netlist simulated |
 | clock = throughput (MHz = Msps) | ${\color{red}\textsf{192.8\ [185.5\ to\ 198.0]}}$ | ${\color{red}\textsf{190.2\ [179.5\ to\ 198.0]}}$ | ${\color{red}\textsf{187.9\ [174.5\ to\ 198.0]}}$ | projected |
 | power (mW) | ${\color{red}\textsf{109.3\ [96.6\ to\ 188.7]}}$ | ${\color{red}\textsf{115.3\ [91.4\ to\ 254.8]}}$ | ${\color{red}\textsf{137.4\ [91.4\ to\ 370.8]}}$ | projected |
 | energy per sample (nJ) | ${\color{red}\textsf{0.567\ [0.497\ to\ 0.963]}}$ | ${\color{red}\textsf{0.606\ [0.473\ to\ 1.302]}}$ | ${\color{red}\textsf{0.731\ [0.476\ to\ 1.893]}}$ | projected |
@@ -108,7 +151,7 @@ so the two maps alternate frame by frame and the differences leave in the pair o
 needs, d0, −d7, d2, −d5, …, at no cost.
 
 The 8- and 16-point processors of the paper, their register-level pipeline, rotation unit and
-timing are documented in the base repository and reproduced here
+timing are documented, and shown in motion, in the base repository and reproduced here
 ([signal flow graph](figures/signal_flow_graph.png), [8-point pipeline](figures/pipeline_architecture.png),
 [rotation unit](figures/rotation_unit.png), [pipeline timing](figures/pipeline_timing.png),
 [16-point processor](figures/dct16_architecture.png), [2-D processor](figures/processor_2d.png)).
@@ -200,6 +243,21 @@ with the fine constants at WL = 8 to ${\color{red}\textsf{5,232}}$ LUT, ${\color
 and ${\color{red}\textsf{181.4}}$ mW. Every word length and constant set is tabulated in
 [docs/results.md](docs/results.md#fpga) and by `python3 -m pdct project`.
 
+**The Verilog of this repository in FPGA cells.** Synthesised, not projected: Yosys 0.33 for the FPGA family of the paper, before placement,
+delay lines in flip-flops. Every netlist was simulated and returned every word on its clock (`scripts/yosys_synth.py`).
+
+| WL = 8, paper's constants | 16-point | 32-point | 64-point | 128-point |
+|---|---:|---:|---:|---:|
+| LUT (logic and memory), Yosys | 1,864 | 2,512 | 3,331 | 4,675 |
+| FF (delay lines included), Yosys | 669 | 1,305 | 2,124 | 3,602 |
+| DSP, block RAM | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| LUTs added to the 16-point processor, Yosys | – | 648 | 1,467 | 2,811 |
+| the same, projected | – | ${\color{red}\textsf{732\ [622\ to\ 842]}}$ | ${\color{red}\textsf{1,511\ [1,284\ to\ 1,738]}}$ | ${\color{red}\textsf{2,603\ [2,213\ to\ 2,993]}}$ |
+
+With the paper's constants, the units that a longer processor adds come out inside the projected range at every word length. The 16-point
+processor itself is larger here than the design that the paper placed with Vivado (468 LUT). The projection starts from the paper's design, so
+its totals lie below those of this RTL ([docs/projection.md](docs/projection.md#check-by-synthesis)).
+
 ![Where the resources go](figures/resource_breakdown.png)
 
 **Resources by unit (projected).** LUTs (a) and flip-flops (b) of the 32-, 64- and 128-point
@@ -236,11 +294,12 @@ faults injected into the models must make vector sets fail.
 | page model (JavaScript, independent), digests of every file | 20 | `node artifact/tests/selfcheck.js`, the browser | pass |
 | faults injected into the Python models / the page model | 21 / 18 | build record / page | all caught |
 | ONNX graphs, word by word (ONNX Runtime 1.29.0 and the repository's interpreter of the graphs) | 20 | `scripts/make_models.py --check` | pass |
-| Icarus Verilog, Verilator lint, official ap_int headers, MATLAB under Octave, the onnx checker and h5py on the model files | 20 | CI (`.github/workflows/ci.yml`) | ${\color{red}\textsf{pending}}$ |
+| Icarus Verilog, Verilator lint, official ap_int headers, MATLAB under Octave, the onnx checker and h5py on the model files | 20 | CI (`.github/workflows/ci.yml`) | pass |
+| generated RTL at every word length, W = 8 … 16, both constant sets, with fresh words | 108 | Icarus Verilog (`scripts/run_rtl.py --sweep`), CI | pass |
+| netlists of FPGA cells, word by word and clock by clock | 30 | Yosys and Icarus Verilog (`scripts/yosys_synth.py`), CI | pass |
+| the films show the present models | 7 | `scripts/make_animations.py --check`, CI | pass |
 
-The CI jobs are configured but GitHub Actions has not run them for this repository yet, so the
-Icarus, Verilator, official-header and Octave checks, and the MATLAB functions, are not yet
-established (claim E11 on the results page).
+The CI jobs run on every push ([runs](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended/actions)).
 
 ## Model files: ONNX and HDF5
 
@@ -308,6 +367,7 @@ the replay and compares the files with a rebuild.
 | `models/` | ONNX graphs and HDF5 files of every processor ([models/README.md](models/README.md)) |
 | `artifact/` | the results page, its sources, its build record and its self-check |
 | `docs/` | [results](docs/results.md), [implementation](docs/implementation.md), [projection](docs/projection.md), [model files](docs/models.md) |
+| `animations/` | seven films as GIF and MP4 ([animations/README.md](animations/README.md)), drawn by `scripts/cinema` |
 
 ## Reproduce
 
@@ -316,11 +376,14 @@ pip install -e "python[test,figures]"
 pytest -q python/tests                     # models, stream, DCT-IV, table units, projection, RTL (two sets), build record
 python3 scripts/run_rtl_vsim.py            # every vector set through the RTL (no tools needed)
 python3 scripts/run_rtl.py                 # the same in Icarus Verilog
+python3 scripts/run_rtl.py --sweep         # every length and constant set at W = 8 ... 16
+python3 scripts/yosys_synth.py             # LUTs and flip-flops (Yosys), and a simulation of every netlist
 python3 scripts/run_hls_csim.py            # HLS C simulation of every set
 octave --eval "addpath('matlab'); run_tests"
 python3 -m pdct info                       # constants, table units, rotations, timing, SQNR
 python3 -m pdct project                    # projected FPGA figures with ranges (not measured)
 python3 scripts/make_figures.py            # figures/
+python3 scripts/make_animations.py         # animations/ (skia-python, ffmpeg, gifsicle)
 python3 scripts/make_artifact.py --check   # recompute every number of the results page
 python3 scripts/make_models.py --check     # ONNX graphs and HDF5 files equal a rebuild; vectors through the graphs
 bash scripts/smoke_test.sh                 # everything the installed tools can run
@@ -329,3 +392,60 @@ bash scripts/smoke_test.sh                 # everything the installed tools can 
 ## Citation
 
 If you use this work, please cite the paper above ([CITATION.cff](CITATION.cff)).
+
+```bibtex
+@article{KhaliliSadaghiani2023PipelinedDCT,
+  author  = {Khalili Sadaghiani, AbdolVahab and Forouzandeh, Behjat},
+  title   = {Novel low-power pipelined {DCT} processor for real-time {IoT} applications},
+  journal = {Journal of Real-Time Image Processing},
+  volume  = {20},
+  pages   = {49},
+  year    = {2023},
+  doi     = {10.1007/s11554-023-01304-9}
+}
+```
+
+## Publications
+
+The processor of this repository:
+
+1. A. Khalili Sadaghiani, B. Forouzandeh. **Novel low-power pipelined DCT processor for real-time IoT applications.** *Journal of Real-Time
+   Image Processing* 20, 49 (2023). [doi:10.1007/s11554-023-01304-9](https://doi.org/10.1007/s11554-023-01304-9) ·
+   code: this repository, [8 and 16 points](https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT)
+
+Two more DCT processors:
+
+2. A. Khalili Sadaghiani, B. Forouzandeh. **Low-power hardware-efficient memory-based DCT processor.** *Journal of Real-Time Image Processing*
+   19, 1105–1121 (2022). [doi:10.1007/s11554-022-01243-x](https://doi.org/10.1007/s11554-022-01243-x) ·
+   [code](https://github.com/VKHS/Low-power-hardware-efficient-memory-based-DCT-processor)
+3. A. Khalili Sadaghiani, M. Ghanbari. **An optimized hardware design for high speed 2D-DCT processor based on modified Loeffler architecture.**
+   *27th Iranian Conference on Electrical Engineering (ICEE)*, 1476–1480 (2019).
+   [doi:10.1109/IranianCEE.2019.8786608](https://doi.org/10.1109/IranianCEE.2019.8786608) ·
+   [code](https://github.com/VKHS/2D-DCT-modified-Loeffler-architecture)
+
+FFT processors and spectral estimators:
+
+4. A. Khalili Sadaghiani, B. Forouzandeh. **High-performance power spectral/bispectral estimator for biomedical signal processing applications
+   using novel memory-based FFT processor.** *Integration, the VLSI Journal* 99, 102241 (2024).
+   [doi:10.1016/j.vlsi.2024.102241](https://doi.org/10.1016/j.vlsi.2024.102241) ·
+   [code](https://github.com/VKHS/Power-Spectral-Bispectral-Estimator-Biomedical-Signal)
+5. A. Khalili Sadaghiani, S. Sheikhaei, B. Forouzandeh. **Low complexity multiplierless Welch estimator based on memory-based FFT.** *Journal of
+   Circuits, Systems and Computers* 31(15), 2220003 (2022). [doi:10.1142/S0218126622200031](https://doi.org/10.1142/S0218126622200031) ·
+   [code](https://github.com/VKHS/Low-complexity-multiplierless-Welch-estimator-based-on-memory-based-FFT)
+6. A. Khalili Sadaghiani, S. Sheikhaei. **Hardware-efficient Bartlett spectral density estimator based on optimized R2²FFT processor using CCSSI
+   method.** *Journal of Circuits, Systems and Computers* 30(2), 2150023 (2021).
+   [doi:10.1142/S0218126621500237](https://doi.org/10.1142/S0218126621500237)
+7. A. Khalili Sadaghiani, S. Sheikhaei. **Hardware implementation of high speed Bartlett spectral density estimator based on R4MDC FFT.** *27th
+   Iranian Conference on Electrical Engineering (ICEE)*, 1518–1522 (2019).
+   [doi:10.1109/IranianCEE.2019.8786645](https://doi.org/10.1109/IranianCEE.2019.8786645) ·
+   [code](https://github.com/VKHS/Bartlett-spectral-density-estimator-based-on-R4MDC-FFT)
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+The animations and figures are under [CC BY 4.0](animations/LICENSE.md): use them wherever you like and cite the paper as their source. If the code
+or the models help your work, please cite the paper as well.
+
+© 2023–2026 **Abdolvahab Khalili Sadaghiani** ([ORCID 0000-0003-4870-2768](https://orcid.org/0000-0003-4870-2768)), Department of Electrical
+Engineering, Linköping University, the only author of this repository.

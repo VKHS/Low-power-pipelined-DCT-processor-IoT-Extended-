@@ -359,8 +359,7 @@ constants move the limit to 86.6 … 90.9 dB.
 `python3 scripts/make_models.py --check` runs the vector replay and the comparison with a rebuild;
 `python/tests/test_models.py` runs all of the checks (`pytest -q python/tests/test_models.py`),
 with the interpreter where ONNX Runtime is not installed. The CI job `models` installs ONNX Runtime, h5py, the onnx package and the HDF5
-library and runs both; GitHub Actions has not run it for this repository yet, so its status is
-${\color{red}\textsf{pending}}$.
+library and runs both on every push.
 
 ## 6 Regenerating the files
 

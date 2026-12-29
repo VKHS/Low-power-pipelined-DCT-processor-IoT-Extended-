@@ -9,7 +9,7 @@ button in the header; the charts can be shown as tables.
 
 | Section | Content | Computed by |
 |---|---|---|
-| Claims | 13 claims, each with its evidence, the command that reproduces it and its basis | `pdct.evidence.claims` |
+| Claims | 14 claims, each with its evidence, the command that reproduces it and its basis | `pdct.evidence.claims` |
 | Re-run in this browser | the 20 golden vector sets are hashed (SHA-256) and replayed through a JavaScript model written for the page: the 8-point and 8 × 8 sets clock by clock (input pauses included), the 16- to 128-point sets frame by frame and word by word; eighteen deliberate faults in constants, rounding rules, the stage schedule and the table units show that the vectors can fail; every table-unit entry is recomputed against its target angle | `artifact/src/model.js`, `sha256.js` |
 | Architecture | latency, output memory and rotation hardware of the 16- to 128-point processors; the leaves of the 128-point processor; word ranges; the table rotation units | `pdct.stream.timing`, `pdct.analysis.range_scan`, `table_units` |
 | Accuracy | 1-D SQNR of the 8- to 128-point processors against W for both constant sets; PSNR of the photographs for every block size; SSIM beside Tables 6 and 7 of the paper; the limits of the constants | `pdct.analysis.accuracy_1d`, `photos` |
@@ -23,8 +23,8 @@ button in the header; the charts can be shown as tables.
 | Label | Meaning |
 |---|---|
 | built | computed by `python/pdct/evidence.py` from the bit-accurate and cycle-accurate models and the golden vectors when the page is built |
-| checked on the build machine | established outside Python on the machine that built the page: the RTL in the repository's Verilog simulator, the HLS kernels in C simulation |
-| CI / pending | established by a CI job (Icarus Verilog, Verilator, official ap_int headers, Octave), or configured but not yet run (red) |
+| checked on the build machine | established outside Python on the machine that built the page: the RTL in the repository's Verilog simulator and in Icarus Verilog, the netlists of FPGA cells, the HLS kernels in C simulation |
+| CI | established by a CI job (Icarus Verilog, Verilator, official ap_int headers, Octave) |
 | paper | quoted from the paper, not re-measured here |
 | projected | estimated from the paper's measurements and this repository's counts, not measured (red, with ranges) |
 

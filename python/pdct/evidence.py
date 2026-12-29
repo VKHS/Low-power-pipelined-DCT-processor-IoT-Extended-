@@ -449,6 +449,8 @@ def claims(d: dict) -> list[dict]:
     ctrl = d["controls"]
     units = d["table_units"]
     rc = {r["n"]: r for r in d["rotation_counts"]}
+    area = d["area"]
+    small = [_row(area["rows"], n=m, mode="paper", w=8) for m in (16, 32, 64, 128)]
 
     def pooled(rows):
         mse = [0.0 if r["exact"] else 255.0 ** 2 / 10 ** (r["psnr"] / 10) for r in rows]
@@ -550,20 +552,20 @@ def claims(d: dict) -> list[dict]:
          "reproduce": "python3 scripts/make_artifact.py"},
         {"id": "E9", "basis": "local",
          "claim": f"The generated RTL of the 16- to 128-point processors (rtl/gen) reproduces all {len(stream_sets)} streamed "
-                  "vector sets word for word, with the first output on the expected clock; the 8-point and 8 x 8 sets pass too.",
+                  "vector sets word for word, with the first output on the expected clock; the 8-point and 8 x 8 sets pass too. "
+                  "Every length, 8 x 8 and both constant sets also pass at every word length from 8 to 16 bits: 108 configurations.",
          "evidence": "scripts/run_rtl_vsim.py: the repository's cycle-based Verilog simulator (IEEE 1364 width and sign "
-                     "rules), every set; the Icarus Verilog test benches (sim/) are the CI job rtl",
-         "reproduce": "python3 scripts/run_rtl_vsim.py"},
+                     "rules), every set; scripts/run_rtl.py --sweep: Icarus Verilog, words made on the spot; CI job rtl",
+         "reproduce": "python3 scripts/run_rtl_vsim.py; python3 scripts/run_rtl.py --sweep"},
         {"id": "E10", "basis": "local",
          "claim": f"The HLS kernels (8-point and 8 x 8 cycle-exact, 16- to 128-point frame functions) reproduce all {len(vec)} "
                   "vector sets.",
          "evidence": "scripts/run_hls_csim.py: g++ C simulation with the stand-in ap_int headers",
          "reproduce": "python3 scripts/run_hls_csim.py"},
-        {"id": "E11", "basis": "pending",
-         "claim": "Pending a CI run: the Icarus Verilog test benches and Verilator lint of every design, C simulation with the "
-                  f"official ap_int headers, and the MATLAB model under Octave, against all {len(vec)} vector sets. The jobs are "
-                  "configured; GitHub Actions has not run them for this repository yet.",
-         "evidence": "CI jobs rtl (Icarus Verilog, Verilator lint), hls-csim and octave (.github/workflows/ci.yml)",
+        {"id": "E11", "basis": "ci",
+         "claim": "The Icarus Verilog test benches, C simulation with the official ap_int headers and the MATLAB model under Octave "
+                  f"reproduce all {len(vec)} vector sets; Verilator lints every design.",
+         "evidence": "CI jobs rtl (Icarus Verilog, Verilator lint), hls-csim and octave (.github/workflows/ci.yml), on every push",
          "reproduce": "python3 scripts/run_rtl.py; octave --eval \"addpath('matlab'); run_tests\""},
         {"id": "E12", "basis": "paper",
          "claim": "Artix-7 XC7A25T, WL = 8, Vivado 2019.1: 8-point 352 LUT, 440 FF, no DSP, 256 MHz, 80 mW, latency 51 clocks; "
@@ -577,6 +579,15 @@ def claims(d: dict) -> list[dict]:
                      "clock from the 16-point critical path with routing growth; power anchored on the paper's measurements "
                      "with this repository's switching counts. Ranges and assumptions on the page and in docs/projection.md",
          "reproduce": "python3 -m pdct project"},
+        {"id": "E14", "basis": "local",
+         "claim": f"Synthesised with {area['tool']} for the FPGA family of the paper (Xilinx 7-series, W = 8, the paper's constants) the RTL of "
+                  "16, 32, 64 and 128 points takes " + ", ".join(_fmt(q["lut"] + q["lut_ram"]) for q in small) + " LUTs and "
+                  + ", ".join(_fmt(q["ff"]) for q in small) + " flip-flops, no DSP slice and no block RAM. Each of the "
+                  f"{sum(q['netlist_simulation'] for q in area['rows'])} netlists (8 to 128 points, W = 8, 12, 16, both constant sets) returns every "
+                  "word on its clock.",
+         "evidence": "artifact/data/yosys_xc7.json: out of context, before placement, delay lines in flip-flops; netlists simulated in Icarus "
+                     "Verilog with the cell models of Yosys",
+         "reproduce": "python3 scripts/yosys_synth.py"},
     ]
 
 
@@ -606,8 +617,8 @@ def plans() -> list[dict]:
 def collect(root: Path = ROOT, log=lambda s: None) -> dict:
     d: dict = {"schema": SCHEMA}
     d["meta"] = {"citation": CITATION,
-                 "repository": "https://github.com/VKHS/-Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications-extended",
-                 "base_repository": "https://github.com/VKHS/Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications",
+                 "repository": "https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended",
+                 "base_repository": "https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT",
                  "source": source_digest(root), "environment": environment(),
                  "commands": {"rebuild": "python3 scripts/make_artifact.py", "verify": "python3 scripts/make_artifact.py --check",
                               "node": "node artifact/tests/selfcheck.js artifact/index.html"}}
@@ -643,6 +654,7 @@ def collect(root: Path = ROOT, log=lambda s: None) -> dict:
     d["switching"] = A.switching()
     log("projection")
     d["fpga"] = A.fpga_projection()
+    d["area"] = json.loads((root / "artifact" / "data" / "yosys_xc7.json").read_text(encoding="utf-8"))
     log("controls")
     d["controls"] = controls(root)
     log("cross-checks")

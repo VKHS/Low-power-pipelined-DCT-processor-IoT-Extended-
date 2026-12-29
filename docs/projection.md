@@ -50,7 +50,8 @@ LUT and FF = the paper's 16-point design + the added units.
 The same inventory counts the paper's own designs higher than Vivado reports them (8-point 814 LUT
 against 352 measured; 16-point 1,692 against 468): synthesis shrinks the constant multipliers of
 the Gaussian-integer rotation units (truncated partial products, shared terms, ternary adders)
-far below a term-by-term count. The FF counts agree within 7 % (408 against 440; 661 against 621).
+far below a term-by-term count, or the paper's design holds fewer adders than the RTL written here (Yosys finds as many
+as the inventory, see [below](#check-by-synthesis)). The FF counts agree within 7 % (408 against 440; 661 against 621).
 This is why the projection takes the 16-point part at its measured size instead of the inventory.
 The added units are mostly datapaths with two variable operands (butterflies, micro-rotation
 stages) and memories, which the count describes closely; their constant multipliers (the scale-up
@@ -167,6 +168,28 @@ A lower static power leaves more of the measured anchors to dynamic power, which
 processors scale up, so the projection rises; random samples switch more bits in the 8-point anchor
 as well, so k falls and the projection with it. The energy anchor is the largest single
 uncertainty: a measurement of one larger processor would fix it.
+
+## Check by synthesis
+
+`scripts/yosys_synth.py` maps the RTL of this repository to the cells of the same FPGA family (Yosys 0.33, before
+placement, delay lines in flip-flops, no block RAM) and simulates every netlist against the models. At WL = 8 with the
+paper's constants:
+
+| | 8-point | 16-point | 32-point | 64-point | 128-point |
+|---|---:|---:|---:|---:|---:|
+| LUT, Yosys | 925 | 1,864 | 2,512 | 3,331 | 4,675 |
+| FF, Yosys | 401 | 669 | 1,305 | 2,124 | 3,602 |
+| LUTs added to the 16-point processor, Yosys | | | 648 | 1,467 | 2,811 |
+| the same, projected | | | ${\color{red}\textsf{732\ [622\ to\ 842]}}$ | ${\color{red}\textsf{1,511\ [1,284\ to\ 1,738]}}$ | ${\color{red}\textsf{2,603\ [2,213\ to\ 2,993]}}$ |
+
+* **The added units** are the part that the projection counts. With the paper's constants the cells lie inside its ±15 %
+  range at every size and word length (9 of 9). With the fine constants 5 of 9 lie inside; the others (64 points at
+  W = 16, 128 points at every word length) lie 17 to 29 % above the nominal count.
+* **The 16-point part** is not the paper's design. The RTL here takes 1,864 LUTs, near its own inventory (1,692), where the paper
+  reports 468. The projected totals are therefore those of the paper's design with the added units, and lie below the
+  totals of this RTL.
+
+Every length, word length and constant set: [results.md](results.md#fpga).
 
 ## Measuring
 

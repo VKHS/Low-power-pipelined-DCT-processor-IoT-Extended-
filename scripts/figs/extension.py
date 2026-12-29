@@ -566,9 +566,9 @@ def verification(path, ev):
     wire(ax, [(5.3, 6.3), (6.0, 6.3), (6.0, 4.7), (6.7, 4.7)], color=S.BF_EDGE, lw=1.3)
     wire(ax, [(5.3, 4.25), (6.7, 4.25)], color=S.BF_EDGE, lw=1.3, ls=(0, (4, 2)))
     cons = [(6.9, "RTL (Verilog)", "rtl/gen: the 16- to 128-point processors;\ncycle-based simulator, every set, clock by clock", "E9 local"),
-            (5.1, "RTL in Icarus Verilog / Verilator", "sim/ test benches, the same sets;\nlint of every top", "E11 CI, pending"),
-            (3.3, "HLS (C++)", "8-point, 8 x 8 cycle-exact; 16 ... 128 frame functions;\ng++ C simulation (stand-in, official ap_int)", "E10 local; E11 CI, pending"),
-            (1.5, "MATLAB", "bit-accurate functions for every size;\nrun_tests.m under Octave", "E11 CI, pending")]
+            (5.1, "RTL in Icarus Verilog / Verilator", "sim/ test benches, the same sets, every word length;\nlint of every top; netlists of FPGA cells", "E9, E11, E14"),
+            (3.3, "HLS (C++)", "8-point, 8 x 8 cycle-exact; 16 ... 128 frame functions;\ng++ C simulation (stand-in, official ap_int)", "E10 local; E11 CI"),
+            (1.5, "MATLAB", "bit-accurate functions for every size;\nrun_tests.m under Octave", "E11 CI")]
     for y, title, sub, job in cons:
         S.box(ax, 12.5, y - 0.7, 4.9, 1.4, "", fill=S.IO_FILL, edge=S.INK2, lw=1.0, radius=0.08)
         S.label(ax, 12.7, y + 0.38, title, fs=8.4, color=S.INK, bold=True, ha="left")

@@ -54,4 +54,7 @@ orthonormal DCT divided by √(M/4), F = W − 9 fraction bits. Parameters `W`, 
   runs Verilator lint.
 * `scripts/vivado_synth.tcl`: out-of-context synthesis, placement and routing on the Artix-7
   XC7A25T, for example `-tclargs pdct128_paper 8 0 5.32` (top, W, mode, period in ns).
-* `scripts/yosys_synth.py`: Yosys `synth_xilinx` cell counts of every design.
+* `python3 scripts/run_rtl.py --sweep`: every length and constant set at W = 8 … 16, 108
+  configurations, against words that the models make on the spot.
+* `scripts/yosys_synth.py`: Yosys `synth_xilinx` cell counts of every design, and a simulation of
+  every netlist against the models (`artifact/data/yosys_xc7.json`).

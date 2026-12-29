@@ -30,12 +30,12 @@ module pdct32_paper #(
     output reg  signed [W-1:0]         out_data,
     output reg  [4:0]                 out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;      // positive numbers only: see pdct8_core
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     localparam LATENCY = 161;
 
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
     end else begin : g_right
         wire signed [B_IN+F_IN-1:0] h = {in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],

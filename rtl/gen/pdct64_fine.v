@@ -30,12 +30,12 @@ module pdct64_fine #(
     output reg  signed [W-1:0]         out_data,
     output reg  [5:0]                 out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;      // positive numbers only: see pdct8_core
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     localparam LATENCY = 415;
 
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
     end else begin : g_right
         wire signed [B_IN+F_IN-1:0] h = {in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],
@@ -1127,8 +1127,8 @@ module pdct64_fine_dct4_16_c0 #(parameter W = 12) (
     wire signed [WC-1:0] ip_15 = P[14];
     wire signed [WC-1:0] iq_15 = Q[14];
     wire [0:0] sv_15 = S14;
-    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[14]});
-    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[14]});
+    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[(14 < WC) ? 14 : WC - 1]});
     wire signed [WC-1:0] np_15 = sv_15[0] ? (ip_15 - rq_15) : (ip_15 + rq_15);
     wire signed [WC-1:0] nq_15 = sv_15[0] ? (iq_15 + rp_15) : (iq_15 - rp_15);
     always @(posedge clk) if (en && 1'b1) begin P[15] <= np_15; Q[15] <= nq_15; end
@@ -1780,8 +1780,8 @@ module pdct64_fine_dct4_32_c0 #(parameter W = 12) (
     wire signed [WC-1:0] ip_15 = P[14];
     wire signed [WC-1:0] iq_15 = Q[14];
     wire [0:0] sv_15 = S14;
-    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[14]});
-    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[14]});
+    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[(14 < WC) ? 14 : WC - 1]});
     wire signed [WC-1:0] np_15 = sv_15[0] ? (ip_15 - rq_15) : (ip_15 + rq_15);
     wire signed [WC-1:0] nq_15 = sv_15[0] ? (iq_15 + rp_15) : (iq_15 - rp_15);
     always @(posedge clk) if (en && 1'b1) begin P[15] <= np_15; Q[15] <= nq_15; end
