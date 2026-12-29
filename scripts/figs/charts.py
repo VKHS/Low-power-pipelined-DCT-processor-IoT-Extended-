@@ -48,7 +48,8 @@ def accuracy(out, ev) -> None:
         ax.set_xlabel("word length W (bits)")
         ax.set_ylabel("SQNR (dB)")
         ax.set_ylim(20, 92)
-        ax.set_title(f"{n}-point transform, 20 000 random frames", loc="left")
+        frames = ev["accuracy_1d"].get("frames", {}).get(str(n), 20000)
+        ax.set_title(f"{n}-point transform, {frames:,} random frames".replace(",", " "), loc="left")
         ax.legend(loc="upper left")
     # (c) photographs, PSNR
     ax = axs[0, 2]

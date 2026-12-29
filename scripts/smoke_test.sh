@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test: everything that the tools installed on this machine can run.
-#   Python tests -> generated files and vectors -> HLS C simulation (g++) -> RTL simulation
-#   (Icarus Verilog) -> MATLAB/Octave -> results page (Node)
+#   Python tests -> generated files and vectors -> model files (ONNX, HDF5) -> HLS C simulation (g++) -> RTL simulation
+#   (Icarus Verilog, or else the repository's own Verilog simulator on five sets) -> MATLAB/Octave
+#   -> results page (Node)
 # Missing tools are reported and skipped; any failing check makes the script fail.
 set -u
 cd "$(dirname "$0")/.."
@@ -16,7 +17,14 @@ run() {   # name, command...
 }
 
 run "python: unit tests, generated files, vectors, build record" "$PY" -m pytest -q python/tests
+run "animations: made from the present scenes" "$PY" scripts/make_animations.py --check
 run "python: report equals docs/results.md" bash -c "$PY scripts/report.py | diff -q - docs/results.md"
+if "$PY" -c "import sys; sys.path.insert(0, 'scripts'); from modelfiles import hdf5; sys.exit(0 if hdf5.available() else 1)" 2>/dev/null; then
+    run "models: ONNX graphs and HDF5 files equal a rebuild, every vector set through the graphs" \
+        "$PY" scripts/make_models.py --check
+else
+    skip+=("models check (HDF5 C library not installed: libhdf5 or h5py)")
+fi
 if command -v "${CXX:-g++}" >/dev/null; then
     run "hls: C simulation of every vector set" "$PY" scripts/run_hls_csim.py
 else
@@ -24,8 +32,11 @@ else
 fi
 if command -v iverilog >/dev/null; then
     run "rtl: Icarus simulation of every streamed vector set" "$PY" scripts/run_rtl.py
+    run "rtl: every length and constant set at W = 8 ... 16" "$PY" scripts/run_rtl.py --sweep
 else
-    skip+=("rtl (Icarus Verilog not installed)")
+    run "rtl: repository simulator, 8-, 8 x 8-, 16-, 32-, 64-point sets (all sets: make rtl-vsim)" \
+        "$PY" scripts/run_rtl_vsim.py p8_paper_w8 d2_paper_w12 p16_paper_w8 p32_paper_w8 p64_paper_w8
+    skip+=("rtl in Icarus Verilog (not installed)")
 fi
 if command -v octave >/dev/null; then
     run "matlab: run_tests (Octave)" octave --no-gui --eval "addpath('matlab'); run_tests"

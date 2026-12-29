@@ -1,13 +1,13 @@
-"""2-D processors: row core -> transpose buffer -> column core (8 x 8 and 16 x 16 blocks).
+"""2-D processors: row core -> transpose buffer -> column core (8 x 8 to 128 x 128 blocks).
 
 Both passes use the same 1-D processor.  The row pass takes 8-bit samples (pixel - 128,
 B_IN = 8) and returns words with F_r = W - 9 fraction bits in [-256, 256); the column pass takes
 those words as nine-bit integers with F_r fraction bits (B_IN = 9), so its internal format has
 F_c = W - 10 fraction bits and the row outputs enter it with one von Neumann rounding step.
 
-Scaling of the result: 8-point passes return DCT / sqrt2, 16-point passes DCT / 2, so the 2-D
-coefficients are the orthonormal 2-D DCT divided by 2 (8 x 8) or by 4 (16 x 16), with F_c
-fraction bits.  ``coef_scale`` returns the factor that maps them back.
+Scaling of the result: an M-point pass returns the DCT divided by sqrt(M/4), so the 2-D
+coefficients are the orthonormal 2-D DCT divided by M/4 (2 for 8 x 8, 4 for 16 x 16 ... 32 for
+128 x 128), with F_c fraction bits.  ``coef_scale`` returns the factor that maps them back.
 
 Images whose sides are not multiples of the block size are padded by repeating the last row and
 column (what a camera interface does with partial blocks) and cropped after the inverse DCT.
@@ -16,12 +16,15 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import core8, core16
+from functools import partial
+
+from . import core8, core16, scalable
 from .core8 import Config
 from .reference import dct2, from_blocks, idct2, to_blocks
 
 CORES = {8: core8.dct8_fixed, 16: core16.dct16_fixed}
-PASS_GAIN = {8: np.sqrt(0.5), 16: 0.5}          # hardware output / orthonormal DCT, per pass
+CORES.update({m: partial(lambda x, cfg, m: scalable.dct_fixed(x, m, cfg), m=m) for m in (32, 64, 128)})
+PASS_GAIN = {m: float(scalable.gain(m)) for m in (8, 16, 32, 64, 128)}   # output / orthonormal DCT, per pass
 
 
 def row_cfg(w: int, mode: str) -> Config:

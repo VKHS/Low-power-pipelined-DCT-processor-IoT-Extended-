@@ -1,7 +1,10 @@
 """Command line of the models.
 
-    python -m pdct info       constants of both sets, the Fig. 6 note, 1-D accuracy against W
-    python -m pdct emit       rewrite the generated RTL, HLS and MATLAB constant files
+    python -m pdct info       constants of both sets, the Fig. 6 note, the table units of the
+                              DCT-IV units, rotation counts, timing and 1-D accuracy against W
+    python -m pdct project    projected FPGA figures of the 32-, 64- and 128-point processors
+                              with their ranges (not measured; see docs/projection.md)
+    python -m pdct emit       rewrite the generated RTL, HLS and MATLAB files
     python -m pdct vectors    rewrite the golden vectors in vectors/
 """
 from __future__ import annotations
@@ -37,23 +40,60 @@ def info() -> None:
         print(f"  COR.{f['k']}: RSD = {f['D_fig6']} x 2^-{f['best_shift']}, gain {f['gain_at_best_shift']:.4f} "
               f"against {f['needed']:.4f} needed ({100 * f['relative_error']:+.2f} %)")
     print()
+    print("table units of the DCT-IV units (micro-rotations 2^s +- j, s = 0 ... n-1)")
+    print(f"  {'unit':8s} {'set':5s} {'DCT-IV':>6s} {'entries':>7s} {'rot':>4s} {'n':>3s} {'G':>3s} {'U':>9s} {'D':>10s} "
+          f"{'gain err':>9s} {'max angle err':>14s} {'ROM bits':>8s}")
+    for r in analysis.table_units():
+        print(f"  {r['unit']:8s} {r['mode']:5s} {r['dct4']:6d} {r['entries']:7d} {r['rotations']:4d} {r['n']:3d} {r['G']:3d} "
+              f"{r['U']:9.6f} {r['D']:10.7f} {r['gain_err']:+9.1e} {r['max_angle_err']:14.1e} {r['rom_bits']:8d}")
+    print()
+    print("complex words rotated in rotation units per frame (Gaussian-integer units and table units)")
+    for r in analysis.rotation_counts():
+        print(f"  {r['n']:3d} points: {r['general_rotations']:3d} rotations, {r['micro_pipelines']} micro-rotation "
+              f"pipelines; units: {', '.join(r['units'])}")
+    print()
+    print("timing (enabled clocks from x0 to X0; frames held by the output memory)")
+    for r in analysis.timing():
+        if r["n"] >= 16:
+            print(f"  {r['n']:3d} points, {r['mode']:5s}: latency {r['latency']:4d}, output memory {r['banks']} frames")
+    print()
     acc = analysis.accuracy_1d()
-    print(f"SQNR (dB) on {acc['inputs']} random 8-bit frames")
-    ws = list(analysis.WS)
+    print("1-D SQNR (dB) on uniform random 8-bit frames ("
+          + ", ".join(f"{n}: {f}" for n, f in acc["frames"].items()) + " frames)")
+    ws = list(analysis.WS) + [24]
     print(f"  {'W':11s}" + "".join(f"{w:>7d}" for w in ws))
-    for n in (8, 16):
+    for n in analysis.SIZES:
         for m in rotator.MODE_NAMES:
             vals = {r["w"]: r["sqnr"] for r in acc["rows"] if r["n"] == n and r["mode"] == m}
-            print(f"  {n:2d}-pt {m:5s}" + "".join(f"{vals[w]:7.2f}" for w in ws))
+            print(f"  {n:3d}-pt {m:5s}" + "".join(f"{vals[w]:7.2f}" for w in ws))
+
+
+def project() -> None:
+    from . import projection
+    print("Projected FPGA figures (Artix-7 XC7A25T, the paper's device and tool flow): NOT MEASURED.")
+    print("Nominal value [low ... high] over the ranges of docs/projection.md.")
+    for mode in ("paper", "fine"):
+        for w in (8, 12, 16):
+            print(f"\n{mode} constants, W = {w}")
+            print(f"  {'':10s}{'LUT':>20s}{'FF':>20s}{'RAMB18':>8s}{'MHz':>22s}{'mW':>22s}{'latency (clk)':>15s}"
+                  f"{'nJ/sample':>11s}")
+            for r in projection.table(mode, w):
+                lo, hi = r["low"], r["high"]
+                print(f"  {r['M']:3d}-point "
+                      f"{r['lut']:7.0f} [{lo['lut']:5.0f}-{hi['lut']:5.0f}]{r['ff']:7.0f} [{lo['ff']:5.0f}-{hi['ff']:5.0f}]"
+                      f"{r['bram18']:8.0f}{r['mhz']:8.1f} [{lo['mhz']:5.1f}-{hi['mhz']:5.1f}]"
+                      f"{r['mw']:8.1f} [{lo['mw']:5.1f}-{hi['mw']:5.1f}]{r['latency']:15d}{r['nj_per_sample']:11.3f}")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pdct", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("info", "emit", "vectors"))
+    ap.add_argument("command", choices=("info", "project", "emit", "vectors"))
     a = ap.parse_args(argv)
     if a.command == "info":
         info()
+    elif a.command == "project":
+        project()
     elif a.command == "emit":
         for p in emit.write_all(ROOT):
             print("wrote", p)

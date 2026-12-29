@@ -23,8 +23,8 @@ def test_evidence_was_built_from_these_sources():
 
 def test_claims_are_numbered_and_have_a_basis():
     ids = [c["id"] for c in EV["claims"]]
-    assert ids == [f"C{i}" for i in range(1, len(ids) + 1)]
-    assert {c["basis"] for c in EV["claims"]} <= {"built", "ci", "paper", "pending"}
+    assert ids == [f"E{i}" for i in range(1, len(ids) + 1)]
+    assert {c["basis"] for c in EV["claims"]} <= {"built", "local", "ci", "pending", "paper", "projected"}
     assert all(c["claim"] and c["evidence"] and c["reproduce"] for c in EV["claims"])
 
 

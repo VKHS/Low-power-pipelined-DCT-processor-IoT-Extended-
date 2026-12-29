@@ -1,0 +1,4254 @@
+pdct.modelfiles1.0"se.liu.pdct(2ØBit-accurate model of the 32-point DCT processor with the paper's constants, from the paper "Novel low-power pipelined DCT processor for real-time IoT applications" (Journal of Real-Time Image Processing 20, 49, 2023, doi:10.1007/s11554-023-01304-9) and its repository https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended. Recursive halving: stage 1 folds the input (s = x(n) + x(32-1-n), halved, to the 16-point processor; d = x(n) - x(32-1-n) to a DCT-IV unit of 16 points: stage A, table rotation unit A, two FFTs on radix-2 delay-feedback butterflies with their twiddles, table rotation unit P); the recursion ends in the paper's 16-point processor. Inputs: x, signed 8-bit samples carried as int32 ([frames, M] in natural order); W, the word length (int64 scalar, 8 ... 24). Outputs: X, the processor's output words (int32, two's complement, the same integers as the RTL, HLS and MATLAB models and the golden vectors); X_dct, the same scaled by sqrt(M/4) 2^-F, F = W - 9 to the orthonormal DCT-II. Integers are int64 inside; an arithmetic right shift by s is (z - (z & (2^s - 1))) / 2^s; the rounding primitives are local functions of the domain 'pdct' (rno1: von Neumann rounding; rno<s>: round half to odd; rne<s>: round half to even; rnd<s>: round half up). Node names give the place of every operation in the architecture. Traced from the repository's Python model, so the graph is that model operation for operation; checked against the golden vectors in ONNX Runtime.:Áû
+-
+xv1input/input_int64_1"Cast*	
+to 
+1
+v1
+c_0v2input/word0_2"Gather*
+axis 
+
+W
+c_9v3	align/F_3"Sub
+&
+v3
+c_0v4align/left_shift_4"Max
++
+c_1v5align/one_u64_5"Cast*	
+to 
+,
+v4v6align/shift_u64_6"Cast*	
+to 
+:
+v5
+v6v7align/pow2_7"BitShift*
+	direction"LEFT 
++
+v7v8align/pow2_i64_8"Cast*	
+to 
+&
+v3
+c_0v9align/W_below_9_9"Less
+&
+v2
+v8v10align/x_shifted_10"Mul
+$
+v2v11align/rno1_11"rno1:pdct
+,
+v9
+v11
+v10v12align/aligned_12"Where
+3
+v1
+c_1v13input/word1_13"Gather*
+axis 
+'
+v13
+v8v14align/x_shifted_14"Mul
+%
+v13v15align/rno1_15"rno1:pdct
+,
+v9
+v15
+v14v16align/aligned_16"Where
+3
+v1
+c_2v17input/word2_17"Gather*
+axis 
+'
+v17
+v8v18align/x_shifted_18"Mul
+%
+v17v19align/rno1_19"rno1:pdct
+,
+v9
+v19
+v18v20align/aligned_20"Where
+3
+v1
+c_3v21input/word3_21"Gather*
+axis 
+'
+v21
+v8v22align/x_shifted_22"Mul
+%
+v21v23align/rno1_23"rno1:pdct
+,
+v9
+v23
+v22v24align/aligned_24"Where
+3
+v1
+c_4v25input/word4_25"Gather*
+axis 
+'
+v25
+v8v26align/x_shifted_26"Mul
+%
+v25v27align/rno1_27"rno1:pdct
+,
+v9
+v27
+v26v28align/aligned_28"Where
+3
+v1
+c_5v29input/word5_29"Gather*
+axis 
+'
+v29
+v8v30align/x_shifted_30"Mul
+%
+v29v31align/rno1_31"rno1:pdct
+,
+v9
+v31
+v30v32align/aligned_32"Where
+3
+v1
+c_6v33input/word6_33"Gather*
+axis 
+'
+v33
+v8v34align/x_shifted_34"Mul
+%
+v33v35align/rno1_35"rno1:pdct
+,
+v9
+v35
+v34v36align/aligned_36"Where
+3
+v1
+c_7v37input/word7_37"Gather*
+axis 
+'
+v37
+v8v38align/x_shifted_38"Mul
+%
+v37v39align/rno1_39"rno1:pdct
+,
+v9
+v39
+v38v40align/aligned_40"Where
+3
+v1
+c_8v41input/word8_41"Gather*
+axis 
+'
+v41
+v8v42align/x_shifted_42"Mul
+%
+v41v43align/rno1_43"rno1:pdct
+,
+v9
+v43
+v42v44align/aligned_44"Where
+3
+v1
+c_9v45input/word9_45"Gather*
+axis 
+'
+v45
+v8v46align/x_shifted_46"Mul
+%
+v45v47align/rno1_47"rno1:pdct
+,
+v9
+v47
+v46v48align/aligned_48"Where
+5
+v1
+c_10v49input/word10_49"Gather*
+axis 
+'
+v49
+v8v50align/x_shifted_50"Mul
+%
+v49v51align/rno1_51"rno1:pdct
+,
+v9
+v51
+v50v52align/aligned_52"Where
+5
+v1
+c_11v53input/word11_53"Gather*
+axis 
+'
+v53
+v8v54align/x_shifted_54"Mul
+%
+v53v55align/rno1_55"rno1:pdct
+,
+v9
+v55
+v54v56align/aligned_56"Where
+5
+v1
+c_12v57input/word12_57"Gather*
+axis 
+'
+v57
+v8v58align/x_shifted_58"Mul
+%
+v57v59align/rno1_59"rno1:pdct
+,
+v9
+v59
+v58v60align/aligned_60"Where
+5
+v1
+c_13v61input/word13_61"Gather*
+axis 
+'
+v61
+v8v62align/x_shifted_62"Mul
+%
+v61v63align/rno1_63"rno1:pdct
+,
+v9
+v63
+v62v64align/aligned_64"Where
+5
+v1
+c_14v65input/word14_65"Gather*
+axis 
+'
+v65
+v8v66align/x_shifted_66"Mul
+%
+v65v67align/rno1_67"rno1:pdct
+,
+v9
+v67
+v66v68align/aligned_68"Where
+5
+v1
+c_15v69input/word15_69"Gather*
+axis 
+'
+v69
+v8v70align/x_shifted_70"Mul
+%
+v69v71align/rno1_71"rno1:pdct
+,
+v9
+v71
+v70v72align/aligned_72"Where
+5
+v1
+c_16v73input/word16_73"Gather*
+axis 
+'
+v73
+v8v74align/x_shifted_74"Mul
+%
+v73v75align/rno1_75"rno1:pdct
+,
+v9
+v75
+v74v76align/aligned_76"Where
+5
+v1
+c_17v77input/word17_77"Gather*
+axis 
+'
+v77
+v8v78align/x_shifted_78"Mul
+%
+v77v79align/rno1_79"rno1:pdct
+,
+v9
+v79
+v78v80align/aligned_80"Where
+5
+v1
+c_18v81input/word18_81"Gather*
+axis 
+'
+v81
+v8v82align/x_shifted_82"Mul
+%
+v81v83align/rno1_83"rno1:pdct
+,
+v9
+v83
+v82v84align/aligned_84"Where
+5
+v1
+c_19v85input/word19_85"Gather*
+axis 
+'
+v85
+v8v86align/x_shifted_86"Mul
+%
+v85v87align/rno1_87"rno1:pdct
+,
+v9
+v87
+v86v88align/aligned_88"Where
+5
+v1
+c_20v89input/word20_89"Gather*
+axis 
+'
+v89
+v8v90align/x_shifted_90"Mul
+%
+v89v91align/rno1_91"rno1:pdct
+,
+v9
+v91
+v90v92align/aligned_92"Where
+5
+v1
+c_21v93input/word21_93"Gather*
+axis 
+'
+v93
+v8v94align/x_shifted_94"Mul
+%
+v93v95align/rno1_95"rno1:pdct
+,
+v9
+v95
+v94v96align/aligned_96"Where
+5
+v1
+c_22v97input/word22_97"Gather*
+axis 
+'
+v97
+v8v98align/x_shifted_98"Mul
+%
+v97v99align/rno1_99"rno1:pdct
+.
+v9
+v99
+v98v100align/aligned_100"Where
+7
+v1
+c_23v101input/word23_101"Gather*
+axis 
+*
+v101
+v8v102align/x_shifted_102"Mul
+(
+v101v103align/rno1_103"rno1:pdct
+0
+v9
+v103
+v102v104align/aligned_104"Where
+7
+v1
+c_24v105input/word24_105"Gather*
+axis 
+*
+v105
+v8v106align/x_shifted_106"Mul
+(
+v105v107align/rno1_107"rno1:pdct
+0
+v9
+v107
+v106v108align/aligned_108"Where
+7
+v1
+c_25v109input/word25_109"Gather*
+axis 
+*
+v109
+v8v110align/x_shifted_110"Mul
+(
+v109v111align/rno1_111"rno1:pdct
+0
+v9
+v111
+v110v112align/aligned_112"Where
+7
+v1
+c_26v113input/word26_113"Gather*
+axis 
+*
+v113
+v8v114align/x_shifted_114"Mul
+(
+v113v115align/rno1_115"rno1:pdct
+0
+v9
+v115
+v114v116align/aligned_116"Where
+7
+v1
+c_27v117input/word27_117"Gather*
+axis 
+*
+v117
+v8v118align/x_shifted_118"Mul
+(
+v117v119align/rno1_119"rno1:pdct
+0
+v9
+v119
+v118v120align/aligned_120"Where
+7
+v1
+c_28v121input/word28_121"Gather*
+axis 
+*
+v121
+v8v122align/x_shifted_122"Mul
+(
+v121v123align/rno1_123"rno1:pdct
+0
+v9
+v123
+v122v124align/aligned_124"Where
+7
+v1
+c_29v125input/word29_125"Gather*
+axis 
+*
+v125
+v8v126align/x_shifted_126"Mul
+(
+v125v127align/rno1_127"rno1:pdct
+0
+v9
+v127
+v126v128align/aligned_128"Where
+7
+v1
+c_30v129input/word30_129"Gather*
+axis 
+*
+v129
+v8v130align/x_shifted_130"Mul
+(
+v129v131align/rno1_131"rno1:pdct
+0
+v9
+v131
+v130v132align/aligned_132"Where
+7
+v1
+c_31v133input/word31_133"Gather*
+axis 
+*
+v133
+v8v134align/x_shifted_134"Mul
+(
+v133v135align/rno1_135"rno1:pdct
+0
+v9
+v135
+v134v136align/aligned_136"Where
+%
+v12
+v136v137dct32/Add_137"Add
+%
+v16
+v132v138dct32/Add_138"Add
+%
+v20
+v128v139dct32/Add_139"Add
+%
+v24
+v124v140dct32/Add_140"Add
+%
+v28
+v120v141dct32/Add_141"Add
+%
+v32
+v116v142dct32/Add_142"Add
+%
+v36
+v112v143dct32/Add_143"Add
+%
+v40
+v108v144dct32/Add_144"Add
+%
+v44
+v104v145dct32/Add_145"Add
+%
+v48
+v100v146dct32/Add_146"Add
+$
+v52
+v96v147dct32/Add_147"Add
+$
+v56
+v92v148dct32/Add_148"Add
+$
+v60
+v88v149dct32/Add_149"Add
+$
+v64
+v84v150dct32/Add_150"Add
+$
+v68
+v80v151dct32/Add_151"Add
+$
+v72
+v76v152dct32/Add_152"Add
+%
+v12
+v136v153dct32/Sub_153"Sub
+%
+v16
+v132v154dct32/Sub_154"Sub
+%
+v20
+v128v155dct32/Sub_155"Sub
+%
+v24
+v124v156dct32/Sub_156"Sub
+%
+v28
+v120v157dct32/Sub_157"Sub
+%
+v32
+v116v158dct32/Sub_158"Sub
+%
+v36
+v112v159dct32/Sub_159"Sub
+%
+v40
+v108v160dct32/Sub_160"Sub
+%
+v44
+v104v161dct32/Sub_161"Sub
+%
+v48
+v100v162dct32/Sub_162"Sub
+$
+v52
+v96v163dct32/Sub_163"Sub
+$
+v56
+v92v164dct32/Sub_164"Sub
+$
+v60
+v88v165dct32/Sub_165"Sub
+$
+v64
+v84v166dct32/Sub_166"Sub
+$
+v68
+v80v167dct32/Sub_167"Sub
+$
+v72
+v76v168dct32/Sub_168"Sub
+(
+v137v169dct32/rno1_169"rno1:pdct
+(
+v138v170dct32/rno1_170"rno1:pdct
+(
+v139v171dct32/rno1_171"rno1:pdct
+(
+v140v172dct32/rno1_172"rno1:pdct
+(
+v141v173dct32/rno1_173"rno1:pdct
+(
+v142v174dct32/rno1_174"rno1:pdct
+(
+v143v175dct32/rno1_175"rno1:pdct
+(
+v144v176dct32/rno1_176"rno1:pdct
+(
+v145v177dct32/rno1_177"rno1:pdct
+(
+v146v178dct32/rno1_178"rno1:pdct
+(
+v147v179dct32/rno1_179"rno1:pdct
+(
+v148v180dct32/rno1_180"rno1:pdct
+(
+v149v181dct32/rno1_181"rno1:pdct
+(
+v150v182dct32/rno1_182"rno1:pdct
+(
+v151v183dct32/rno1_183"rno1:pdct
+(
+v152v184dct32/rno1_184"rno1:pdct
+,
+v169
+v184v185dct32/dct16/Add_185"Add
+,
+v170
+v183v186dct32/dct16/Add_186"Add
+,
+v171
+v182v187dct32/dct16/Add_187"Add
+,
+v172
+v181v188dct32/dct16/Add_188"Add
+,
+v173
+v180v189dct32/dct16/Add_189"Add
+,
+v174
+v179v190dct32/dct16/Add_190"Add
+,
+v175
+v178v191dct32/dct16/Add_191"Add
+,
+v176
+v177v192dct32/dct16/Add_192"Add
+,
+v169
+v184v193dct32/dct16/Sub_193"Sub
+,
+v170
+v183v194dct32/dct16/Sub_194"Sub
+,
+v171
+v182v195dct32/dct16/Sub_195"Sub
+,
+v172
+v181v196dct32/dct16/Sub_196"Sub
+,
+v173
+v180v197dct32/dct16/Sub_197"Sub
+,
+v174
+v179v198dct32/dct16/Sub_198"Sub
+,
+v175
+v178v199dct32/dct16/Sub_199"Sub
+,
+v176
+v177v200dct32/dct16/Sub_200"Sub
+.
+v185v201dct32/dct16/rno1_201"rno1:pdct
+.
+v186v202dct32/dct16/rno1_202"rno1:pdct
+.
+v187v203dct32/dct16/rno1_203"rno1:pdct
+.
+v188v204dct32/dct16/rno1_204"rno1:pdct
+.
+v189v205dct32/dct16/rno1_205"rno1:pdct
+.
+v190v206dct32/dct16/rno1_206"rno1:pdct
+.
+v191v207dct32/dct16/rno1_207"rno1:pdct
+.
+v192v208dct32/dct16/rno1_208"rno1:pdct
+3
+v201
+v208v209dct32/dct16/stage1/Add_209"Add
+3
+v202
+v203v210dct32/dct16/stage1/Add_210"Add
+3
+v202
+v203v211dct32/dct16/stage1/Sub_211"Sub
+3
+v204
+v205v212dct32/dct16/stage1/Add_212"Add
+3
+v204
+v205v213dct32/dct16/stage1/Sub_213"Sub
+3
+v206
+v207v214dct32/dct16/stage1/Add_214"Add
+3
+v206
+v207v215dct32/dct16/stage1/Sub_215"Sub
+3
+v201
+v208v216dct32/dct16/stage1/Sub_216"Sub
+5
+v209v217dct32/dct16/stage2/rno1_217"rno1:pdct
+5
+v210v218dct32/dct16/stage2/rno1_218"rno1:pdct
+5
+v211v219dct32/dct16/stage2/rno1_219"rno1:pdct
+5
+v212v220dct32/dct16/stage2/rno1_220"rno1:pdct
+5
+v213v221dct32/dct16/stage2/rno1_221"rno1:pdct
+5
+v214v222dct32/dct16/stage2/rno1_222"rno1:pdct
+5
+v215v223dct32/dct16/stage2/rno1_223"rno1:pdct
+5
+v216v224dct32/dct16/stage2/rno1_224"rno1:pdct
+3
+v220
+v217v225dct32/dct16/stage2/Add_225"Add
+3
+v218
+v222v226dct32/dct16/stage2/Add_226"Add
+3
+v219
+v223v227dct32/dct16/stage2/Add_227"Add
+3
+v220
+v217v228dct32/dct16/stage2/Sub_228"Sub
+3
+v218
+v222v229dct32/dct16/stage2/Sub_229"Sub
+3
+v219
+v223v230dct32/dct16/stage2/Sub_230"Sub
+5
+v225v231dct32/dct16/stage3/rno1_231"rno1:pdct
+5
+v226v232dct32/dct16/stage3/rno1_232"rno1:pdct
+5
+v227v233dct32/dct16/stage3/rno1_233"rno1:pdct
+5
+v228v234dct32/dct16/stage3/rno1_234"rno1:pdct
+5
+v221v235dct32/dct16/stage3/rno1_235"rno1:pdct
+5
+v229v236dct32/dct16/stage3/rno1_236"rno1:pdct
+5
+v230v237dct32/dct16/stage3/rno1_237"rno1:pdct
+5
+v224v238dct32/dct16/stage3/rno1_238"rno1:pdct
+7
+v221
+c_8v239dct32/dct16/stage3/ss2/shl3_239"Mul
+7
+v221
+c_2v240dct32/dct16/stage3/ss2/shl1_240"Mul
+7
+v239
+v240v241dct32/dct16/stage3/ss2/Add_241"Add
+7
+v241
+v221v242dct32/dct16/stage3/ss2/Add_242"Add
+9
+v242v243dct32/dct16/stage3/ss2/rno4_243"rno4:pdct
+7
+v224
+c_8v244dct32/dct16/stage3/ss2/shl3_244"Mul
+7
+v224
+c_2v245dct32/dct16/stage3/ss2/shl1_245"Mul
+7
+v244
+v245v246dct32/dct16/stage3/ss2/Add_246"Add
+7
+v246
+v224v247dct32/dct16/stage3/ss2/Add_247"Add
+9
+v247v248dct32/dct16/stage3/ss2/rno4_248"rno4:pdct
+3
+v232
+v231v249dct32/dct16/stage3/Add_249"Add
+3
+v231
+v232v250dct32/dct16/stage3/Sub_250"Sub
+3
+v233
+v243v251dct32/dct16/stage3/Add_251"Add
+3
+v243
+v233v252dct32/dct16/stage3/Sub_252"Sub
+3
+v236
+v248v253dct32/dct16/stage3/Add_253"Add
+3
+v248
+v236v254dct32/dct16/stage3/Sub_254"Sub
+>
+v253
+c_16v255%dct32/dct16/stage4/COR.1/rsu/shl4_255"Mul
+=
+v253
+c_4v256%dct32/dct16/stage4/COR.1/rsu/shl2_256"Mul
+=
+v255
+v256v257$dct32/dct16/stage4/COR.1/rsu/Add_257"Add
+>
+v251
+c_16v258%dct32/dct16/stage4/COR.1/rsu/shl4_258"Mul
+=
+v251
+c_4v259%dct32/dct16/stage4/COR.1/rsu/shl2_259"Mul
+=
+v258
+v259v260$dct32/dct16/stage4/COR.1/rsu/Add_260"Add
+B
+c_10
+v257v261)dct32/dct16/stage4/COR.1/rotation/mul_261"Mul
+B
+c_m2
+v260v262)dct32/dct16/stage4/COR.1/rotation/mul_262"Mul
+B
+v261
+v262v263)dct32/dct16/stage4/COR.1/rotation/Sub_263"Sub
+B
+c_m2
+v257v264)dct32/dct16/stage4/COR.1/rotation/mul_264"Mul
+B
+c_10
+v260v265)dct32/dct16/stage4/COR.1/rotation/mul_265"Mul
+B
+v264
+v265v266)dct32/dct16/stage4/COR.1/rotation/Add_266"Add
+A
+v263
+c_1024v267&dct32/dct16/stage4/COR.1/rsd/shl10_267"Mul
+?
+v263
+c_256v268%dct32/dct16/stage4/COR.1/rsd/shl8_268"Mul
+=
+v267
+v268v269$dct32/dct16/stage4/COR.1/rsd/Add_269"Add
+A
+v269v270&dct32/dct16/stage4/COR.1/rsd/rne18_270"rne18:pdct
+A
+v266
+c_1024v271&dct32/dct16/stage4/COR.1/rsd/shl10_271"Mul
+7
+v271v272$dct32/dct16/stage4/COR.1/rsd/Neg_272"Neg
+?
+v266
+c_256v273%dct32/dct16/stage4/COR.1/rsd/shl8_273"Mul
+=
+v272
+v273v274$dct32/dct16/stage4/COR.1/rsd/Sub_274"Sub
+A
+v274v275&dct32/dct16/stage4/COR.1/rsd/rne18_275"rne18:pdct
+>
+v234
+c_16v276%dct32/dct16/stage4/COR.2/rsu/shl4_276"Mul
+=
+v234
+c_8v277%dct32/dct16/stage4/COR.2/rsu/shl3_277"Mul
+=
+v276
+v277v278$dct32/dct16/stage4/COR.2/rsu/Add_278"Add
+=
+v234
+c_2v279%dct32/dct16/stage4/COR.2/rsu/shl1_279"Mul
+=
+v278
+v279v280$dct32/dct16/stage4/COR.2/rsu/Add_280"Add
+=
+v280
+v234v281$dct32/dct16/stage4/COR.2/rsu/Add_281"Add
+>
+v237
+c_16v282%dct32/dct16/stage4/COR.2/rsu/shl4_282"Mul
+=
+v237
+c_8v283%dct32/dct16/stage4/COR.2/rsu/shl3_283"Mul
+=
+v282
+v283v284$dct32/dct16/stage4/COR.2/rsu/Add_284"Add
+=
+v237
+c_2v285%dct32/dct16/stage4/COR.2/rsu/shl1_285"Mul
+=
+v284
+v285v286$dct32/dct16/stage4/COR.2/rsu/Add_286"Add
+=
+v286
+v237v287$dct32/dct16/stage4/COR.2/rsu/Add_287"Add
+B
+c_50
+v281v288)dct32/dct16/stage4/COR.2/rotation/mul_288"Mul
+B
+c_21
+v287v289)dct32/dct16/stage4/COR.2/rotation/mul_289"Mul
+B
+v288
+v289v290)dct32/dct16/stage4/COR.2/rotation/Sub_290"Sub
+B
+c_21
+v281v291)dct32/dct16/stage4/COR.2/rotation/mul_291"Mul
+B
+c_50
+v287v292)dct32/dct16/stage4/COR.2/rotation/mul_292"Mul
+B
+v291
+v292v293)dct32/dct16/stage4/COR.2/rotation/Add_293"Add
+?
+v290
+c_256v294%dct32/dct16/stage4/COR.2/rsd/shl8_294"Mul
+7
+v294v295$dct32/dct16/stage4/COR.2/rsd/Neg_295"Neg
+=
+v290
+c_2v296%dct32/dct16/stage4/COR.2/rsd/shl1_296"Mul
+=
+v295
+v296v297$dct32/dct16/stage4/COR.2/rsd/Add_297"Add
+=
+v297
+v290v298$dct32/dct16/stage4/COR.2/rsd/Add_298"Add
+A
+v298v299&dct32/dct16/stage4/COR.2/rsd/rne18_299"rne18:pdct
+?
+v293
+c_256v300%dct32/dct16/stage4/COR.2/rsd/shl8_300"Mul
+7
+v300v301$dct32/dct16/stage4/COR.2/rsd/Neg_301"Neg
+=
+v293
+c_2v302%dct32/dct16/stage4/COR.2/rsd/shl1_302"Mul
+=
+v301
+v302v303$dct32/dct16/stage4/COR.2/rsd/Add_303"Add
+=
+v303
+v293v304$dct32/dct16/stage4/COR.2/rsd/Add_304"Add
+A
+v304v305&dct32/dct16/stage4/COR.2/rsd/rne18_305"rne18:pdct
+=
+v254
+c_8v306%dct32/dct16/stage4/COR.3/rsu/shl3_306"Mul
+=
+v254
+c_4v307%dct32/dct16/stage4/COR.3/rsu/shl2_307"Mul
+=
+v306
+v307v308$dct32/dct16/stage4/COR.3/rsu/Add_308"Add
+=
+v254
+c_2v309%dct32/dct16/stage4/COR.3/rsu/shl1_309"Mul
+=
+v308
+v309v310$dct32/dct16/stage4/COR.3/rsu/Add_310"Add
+=
+v310
+v254v311$dct32/dct16/stage4/COR.3/rsu/Add_311"Add
+=
+v252
+c_8v312%dct32/dct16/stage4/COR.3/rsu/shl3_312"Mul
+=
+v252
+c_4v313%dct32/dct16/stage4/COR.3/rsu/shl2_313"Mul
+=
+v312
+v313v314$dct32/dct16/stage4/COR.3/rsu/Add_314"Add
+=
+v252
+c_2v315%dct32/dct16/stage4/COR.3/rsu/shl1_315"Mul
+=
+v314
+v315v316$dct32/dct16/stage4/COR.3/rsu/Add_316"Add
+=
+v316
+v252v317$dct32/dct16/stage4/COR.3/rsu/Add_317"Add
+B
+c_50
+v311v318)dct32/dct16/stage4/COR.3/rotation/mul_318"Mul
+B
+c_33
+v317v319)dct32/dct16/stage4/COR.3/rotation/mul_319"Mul
+B
+v318
+v319v320)dct32/dct16/stage4/COR.3/rotation/Sub_320"Sub
+B
+c_33
+v311v321)dct32/dct16/stage4/COR.3/rotation/mul_321"Mul
+B
+c_50
+v317v322)dct32/dct16/stage4/COR.3/rotation/mul_322"Mul
+B
+v321
+v322v323)dct32/dct16/stage4/COR.3/rotation/Add_323"Add
+?
+v320
+c_256v324%dct32/dct16/stage4/COR.3/rsd/shl8_324"Mul
+>
+v320
+c_32v325%dct32/dct16/stage4/COR.3/rsd/shl5_325"Mul
+=
+v324
+v325v326$dct32/dct16/stage4/COR.3/rsd/Add_326"Add
+=
+v320
+c_4v327%dct32/dct16/stage4/COR.3/rsd/shl2_327"Mul
+=
+v326
+v327v328$dct32/dct16/stage4/COR.3/rsd/Add_328"Add
+A
+v328v329&dct32/dct16/stage4/COR.3/rsd/rne18_329"rne18:pdct
+?
+v323
+c_256v330%dct32/dct16/stage4/COR.3/rsd/shl8_330"Mul
+>
+v323
+c_32v331%dct32/dct16/stage4/COR.3/rsd/shl5_331"Mul
+=
+v330
+v331v332$dct32/dct16/stage4/COR.3/rsd/Add_332"Add
+=
+v323
+c_4v333%dct32/dct16/stage4/COR.3/rsd/shl2_333"Mul
+=
+v332
+v333v334$dct32/dct16/stage4/COR.3/rsd/Add_334"Add
+A
+v334v335&dct32/dct16/stage4/COR.3/rsd/rne18_335"rne18:pdct
+.
+v193v336dct32/dct16/rno1_336"rno1:pdct
+.
+v194v337dct32/dct16/rno1_337"rno1:pdct
+.
+v195v338dct32/dct16/rno1_338"rno1:pdct
+.
+v196v339dct32/dct16/rno1_339"rno1:pdct
+.
+v197v340dct32/dct16/rno1_340"rno1:pdct
+.
+v198v341dct32/dct16/rno1_341"rno1:pdct
+.
+v199v342dct32/dct16/rno1_342"rno1:pdct
+.
+v200v343dct32/dct16/rno1_343"rno1:pdct
+,
+v339
+v340v344dct32/dct16/Add_344"Add
+,
+v340
+v339v345dct32/dct16/Sub_345"Sub
+,
+v337
+v342v346dct32/dct16/Add_346"Add
+,
+v342
+v337v347dct32/dct16/Sub_347"Sub
+.
+v336v348dct32/dct16/rno1_348"rno1:pdct
+.
+v343v349dct32/dct16/rno1_349"rno1:pdct
+.
+v338v350dct32/dct16/rno1_350"rno1:pdct
+.
+v341v351dct32/dct16/rno1_351"rno1:pdct
+0
+v344
+c_8v352dct32/dct16/ss2/shl3_352"Mul
+0
+v344
+c_2v353dct32/dct16/ss2/shl1_353"Mul
+0
+v352
+v353v354dct32/dct16/ss2/Add_354"Add
+0
+v354
+v344v355dct32/dct16/ss2/Add_355"Add
+2
+v355v356dct32/dct16/ss2/rno5_356"rno5:pdct
+0
+v345
+c_8v357dct32/dct16/ss2/shl3_357"Mul
+0
+v345
+c_2v358dct32/dct16/ss2/shl1_358"Mul
+0
+v357
+v358v359dct32/dct16/ss2/Add_359"Add
+0
+v359
+v345v360dct32/dct16/ss2/Add_360"Add
+2
+v360v361dct32/dct16/ss2/rno5_361"rno5:pdct
+0
+v346
+c_8v362dct32/dct16/ss2/shl3_362"Mul
+0
+v346
+c_2v363dct32/dct16/ss2/shl1_363"Mul
+0
+v362
+v363v364dct32/dct16/ss2/Add_364"Add
+0
+v364
+v346v365dct32/dct16/ss2/Add_365"Add
+2
+v365v366dct32/dct16/ss2/rno5_366"rno5:pdct
+0
+v347
+c_8v367dct32/dct16/ss2/shl3_367"Mul
+0
+v347
+c_2v368dct32/dct16/ss2/shl1_368"Mul
+0
+v367
+v368v369dct32/dct16/ss2/Add_369"Add
+0
+v369
+v347v370dct32/dct16/ss2/Add_370"Add
+2
+v370v371dct32/dct16/ss2/rno5_371"rno5:pdct
+,
+v348
+v356v372dct32/dct16/Add_372"Add
+,
+v348
+v356v373dct32/dct16/Sub_373"Sub
+,
+v361
+v349v374dct32/dct16/Sub_374"Sub
+,
+v361
+v349v375dct32/dct16/Add_375"Add
+,
+v350
+v366v376dct32/dct16/Add_376"Add
+,
+v350
+v366v377dct32/dct16/Sub_377"Sub
+,
+v371
+v351v378dct32/dct16/Sub_378"Sub
+,
+v371
+v351v379dct32/dct16/Add_379"Add
+7
+v372
+c_4v380dct32/dct16/COR.O1/rsu/shl2_380"Mul
+7
+v374
+c_4v381dct32/dct16/COR.O1/rsu/shl2_381"Mul
+<
+c_10
+v380v382#dct32/dct16/COR.O1/rotation/mul_382"Mul
+<
+v382
+v381v383#dct32/dct16/COR.O1/rotation/Sub_383"Sub
+<
+c_10
+v381v384#dct32/dct16/COR.O1/rotation/mul_384"Mul
+<
+v380
+v384v385#dct32/dct16/COR.O1/rotation/Add_385"Add
+;
+v383
+c_1024v386 dct32/dct16/COR.O1/rsd/shl10_386"Mul
+9
+v383
+c_128v387dct32/dct16/COR.O1/rsd/shl7_387"Mul
+7
+v386
+v387v388dct32/dct16/COR.O1/rsd/Add_388"Add
+7
+v388
+v383v389dct32/dct16/COR.O1/rsd/Add_389"Add
+;
+v389v390 dct32/dct16/COR.O1/rsd/rne16_390"rne16:pdct
+;
+v385
+c_1024v391 dct32/dct16/COR.O1/rsd/shl10_391"Mul
+9
+v385
+c_128v392dct32/dct16/COR.O1/rsd/shl7_392"Mul
+7
+v391
+v392v393dct32/dct16/COR.O1/rsd/Add_393"Add
+7
+v393
+v385v394dct32/dct16/COR.O1/rsd/Add_394"Add
+;
+v394v395 dct32/dct16/COR.O1/rsd/rne16_395"rne16:pdct
+<
+c_50
+v376v396#dct32/dct16/COR.O2/rotation/mul_396"Mul
+<
+c_27
+v378v397#dct32/dct16/COR.O2/rotation/mul_397"Mul
+<
+v396
+v397v398#dct32/dct16/COR.O2/rotation/Sub_398"Sub
+<
+c_27
+v376v399#dct32/dct16/COR.O2/rotation/mul_399"Mul
+<
+c_50
+v378v400#dct32/dct16/COR.O2/rotation/mul_400"Mul
+<
+v399
+v400v401#dct32/dct16/COR.O2/rotation/Add_401"Add
+;
+v398
+c_1024v402 dct32/dct16/COR.O2/rsd/shl10_402"Mul
+9
+v398
+c_256v403dct32/dct16/COR.O2/rsd/shl8_403"Mul
+7
+v402
+v403v404dct32/dct16/COR.O2/rsd/Sub_404"Sub
+8
+v398
+c_64v405dct32/dct16/COR.O2/rsd/shl6_405"Mul
+7
+v404
+v405v406dct32/dct16/COR.O2/rsd/Add_406"Add
+8
+v398
+c_16v407dct32/dct16/COR.O2/rsd/shl4_407"Mul
+7
+v406
+v407v408dct32/dct16/COR.O2/rsd/Sub_408"Sub
+;
+v408v409 dct32/dct16/COR.O2/rsd/rne16_409"rne16:pdct
+;
+v401
+c_1024v410 dct32/dct16/COR.O2/rsd/shl10_410"Mul
+9
+v401
+c_256v411dct32/dct16/COR.O2/rsd/shl8_411"Mul
+7
+v410
+v411v412dct32/dct16/COR.O2/rsd/Sub_412"Sub
+8
+v401
+c_64v413dct32/dct16/COR.O2/rsd/shl6_413"Mul
+7
+v412
+v413v414dct32/dct16/COR.O2/rsd/Add_414"Add
+8
+v401
+c_16v415dct32/dct16/COR.O2/rsd/shl4_415"Mul
+7
+v414
+v415v416dct32/dct16/COR.O2/rsd/Sub_416"Sub
+;
+v416v417 dct32/dct16/COR.O2/rsd/rne16_417"rne16:pdct
+7
+v373
+c_4v418dct32/dct16/COR.O3/rsu/shl2_418"Mul
+7
+v375
+c_4v419dct32/dct16/COR.O3/rsu/shl2_419"Mul
+;
+c_3
+v418v420#dct32/dct16/COR.O3/rotation/mul_420"Mul
+=
+c_m10
+v419v421#dct32/dct16/COR.O3/rotation/mul_421"Mul
+<
+v420
+v421v422#dct32/dct16/COR.O3/rotation/Sub_422"Sub
+=
+c_m10
+v418v423#dct32/dct16/COR.O3/rotation/mul_423"Mul
+;
+c_3
+v419v424#dct32/dct16/COR.O3/rotation/mul_424"Mul
+<
+v423
+v424v425#dct32/dct16/COR.O3/rotation/Add_425"Add
+;
+v422
+c_1024v426 dct32/dct16/COR.O3/rsd/shl10_426"Mul
+8
+v422
+c_64v427dct32/dct16/COR.O3/rsd/shl6_427"Mul
+7
+v426
+v427v428dct32/dct16/COR.O3/rsd/Add_428"Add
+8
+v422
+c_16v429dct32/dct16/COR.O3/rsd/shl4_429"Mul
+7
+v428
+v429v430dct32/dct16/COR.O3/rsd/Add_430"Add
+7
+v422
+c_4v431dct32/dct16/COR.O3/rsd/shl2_431"Mul
+7
+v430
+v431v432dct32/dct16/COR.O3/rsd/Add_432"Add
+;
+v432v433 dct32/dct16/COR.O3/rsd/rne16_433"rne16:pdct
+;
+v425
+c_1024v434 dct32/dct16/COR.O3/rsd/shl10_434"Mul
+1
+v434v435dct32/dct16/COR.O3/rsd/Neg_435"Neg
+8
+v425
+c_64v436dct32/dct16/COR.O3/rsd/shl6_436"Mul
+7
+v435
+v436v437dct32/dct16/COR.O3/rsd/Sub_437"Sub
+8
+v425
+c_16v438dct32/dct16/COR.O3/rsd/shl4_438"Mul
+7
+v437
+v438v439dct32/dct16/COR.O3/rsd/Sub_439"Sub
+7
+v425
+c_4v440dct32/dct16/COR.O3/rsd/shl2_440"Mul
+7
+v439
+v440v441dct32/dct16/COR.O3/rsd/Sub_441"Sub
+;
+v441v442 dct32/dct16/COR.O3/rsd/rne16_442"rne16:pdct
+7
+v377
+c_4v443dct32/dct16/COR.O4/rsu/shl2_443"Mul
+7
+v379
+c_4v444dct32/dct16/COR.O4/rsu/shl2_444"Mul
+<
+c_10
+v443v445#dct32/dct16/COR.O4/rotation/mul_445"Mul
+6
+v444v446#dct32/dct16/COR.O4/rotation/Neg_446"Neg
+<
+v445
+v446v447#dct32/dct16/COR.O4/rotation/Sub_447"Sub
+6
+v443v448#dct32/dct16/COR.O4/rotation/Neg_448"Neg
+<
+c_10
+v444v449#dct32/dct16/COR.O4/rotation/mul_449"Mul
+<
+v448
+v449v450#dct32/dct16/COR.O4/rotation/Add_450"Add
+;
+v447
+c_1024v451 dct32/dct16/COR.O4/rsd/shl10_451"Mul
+9
+v447
+c_128v452dct32/dct16/COR.O4/rsd/shl7_452"Mul
+7
+v451
+v452v453dct32/dct16/COR.O4/rsd/Add_453"Add
+7
+v453
+v447v454dct32/dct16/COR.O4/rsd/Add_454"Add
+;
+v454v455 dct32/dct16/COR.O4/rsd/rne16_455"rne16:pdct
+;
+v450
+c_1024v456 dct32/dct16/COR.O4/rsd/shl10_456"Mul
+1
+v456v457dct32/dct16/COR.O4/rsd/Neg_457"Neg
+9
+v450
+c_128v458dct32/dct16/COR.O4/rsd/shl7_458"Mul
+7
+v457
+v458v459dct32/dct16/COR.O4/rsd/Sub_459"Sub
+7
+v459
+v450v460dct32/dct16/COR.O4/rsd/Sub_460"Sub
+;
+v460v461 dct32/dct16/COR.O4/rsd/rne16_461"rne16:pdct
+,
+v390
+v409v462dct32/dct16/Sub_462"Sub
+,
+v395
+v417v463dct32/dct16/Sub_463"Sub
+,
+v433
+v455v464dct32/dct16/Sub_464"Sub
+,
+v442
+v461v465dct32/dct16/Sub_465"Sub
+,
+v390
+v409v466dct32/dct16/Add_466"Add
+,
+v395
+v417v467dct32/dct16/Add_467"Add
+,
+v462
+v463v468dct32/dct16/Sub_468"Sub
+0
+v468
+c_8v469dct32/dct16/ss2/shl3_469"Mul
+0
+v468
+c_2v470dct32/dct16/ss2/shl1_470"Mul
+0
+v469
+v470v471dct32/dct16/ss2/Add_471"Add
+0
+v471
+v468v472dct32/dct16/ss2/Add_472"Add
+2
+v472v473dct32/dct16/ss2/rno4_473"rno4:pdct
+,
+v462
+v463v474dct32/dct16/Add_474"Add
+0
+v474
+c_8v475dct32/dct16/ss2/shl3_475"Mul
+0
+v474
+c_2v476dct32/dct16/ss2/shl1_476"Mul
+0
+v475
+v476v477dct32/dct16/ss2/Add_477"Add
+0
+v477
+v474v478dct32/dct16/ss2/Add_478"Add
+2
+v478v479dct32/dct16/ss2/rno4_479"rno4:pdct
+,
+v433
+v455v480dct32/dct16/Add_480"Add
+,
+v442
+v461v481dct32/dct16/Add_481"Add
+,
+v464
+v465v482dct32/dct16/Add_482"Add
+0
+v482
+c_8v483dct32/dct16/ss2/shl3_483"Mul
+0
+v482
+c_2v484dct32/dct16/ss2/shl1_484"Mul
+0
+v483
+v484v485dct32/dct16/ss2/Add_485"Add
+0
+v485
+v482v486dct32/dct16/ss2/Add_486"Add
+2
+v486v487dct32/dct16/ss2/rno4_487"rno4:pdct
+,
+v465
+v464v488dct32/dct16/Sub_488"Sub
+0
+v488
+c_8v489dct32/dct16/ss2/shl3_489"Mul
+0
+v488
+c_2v490dct32/dct16/ss2/shl1_490"Mul
+0
+v489
+v490v491dct32/dct16/ss2/Add_491"Add
+0
+v491
+v488v492dct32/dct16/ss2/Add_492"Add
+2
+v492v493dct32/dct16/ss2/rno4_493"rno4:pdct
+(
+v168v494dct32/dct4_16/Neg_494"Neg
+(
+v166v495dct32/dct4_16/Neg_495"Neg
+(
+v164v496dct32/dct4_16/Neg_496"Neg
+(
+v162v497dct32/dct4_16/Neg_497"Neg
+(
+v160v498dct32/dct4_16/Neg_498"Neg
+(
+v158v499dct32/dct4_16/Neg_499"Neg
+(
+v156v500dct32/dct4_16/Neg_500"Neg
+(
+v154v501dct32/dct4_16/Neg_501"Neg
+7
+v153v502dct32/dct4_16/stageA/rno1_502"rno1:pdct
+7
+v502v503dct32/dct4_16/stageA/rno1_503"rno1:pdct
+7
+v494v504dct32/dct4_16/stageA/rno1_504"rno1:pdct
+7
+v504v505dct32/dct4_16/stageA/rno1_505"rno1:pdct
+7
+v161v506dct32/dct4_16/stageA/rno1_506"rno1:pdct
+7
+v498v507dct32/dct4_16/stageA/rno1_507"rno1:pdct
+5
+v506
+v507v508dct32/dct4_16/stageA/Sub_508"Sub
+5
+v506
+v507v509dct32/dct4_16/stageA/Add_509"Add
+5
+v508
+c_8v510dct32/dct4_16/stageA/shl3_510"Mul
+5
+v508
+c_2v511dct32/dct4_16/stageA/shl1_511"Mul
+5
+v510
+v511v512dct32/dct4_16/stageA/Add_512"Add
+5
+v512
+v508v513dct32/dct4_16/stageA/Add_513"Add
+7
+v513v514dct32/dct4_16/stageA/rno5_514"rno5:pdct
+5
+v509
+c_8v515dct32/dct4_16/stageA/shl3_515"Mul
+5
+v509
+c_2v516dct32/dct4_16/stageA/shl1_516"Mul
+5
+v515
+v516v517dct32/dct4_16/stageA/Add_517"Add
+5
+v517
+v509v518dct32/dct4_16/stageA/Add_518"Add
+7
+v518v519dct32/dct4_16/stageA/rno5_519"rno5:pdct
+5
+v503
+v514v520dct32/dct4_16/stageA/Add_520"Add
+5
+v505
+v519v521dct32/dct4_16/stageA/Add_521"Add
+5
+v503
+v514v522dct32/dct4_16/stageA/Sub_522"Sub
+5
+v505
+v519v523dct32/dct4_16/stageA/Sub_523"Sub
+7
+v155v524dct32/dct4_16/stageA/rno1_524"rno1:pdct
+7
+v524v525dct32/dct4_16/stageA/rno1_525"rno1:pdct
+7
+v495v526dct32/dct4_16/stageA/rno1_526"rno1:pdct
+7
+v526v527dct32/dct4_16/stageA/rno1_527"rno1:pdct
+7
+v163v528dct32/dct4_16/stageA/rno1_528"rno1:pdct
+7
+v499v529dct32/dct4_16/stageA/rno1_529"rno1:pdct
+5
+v528
+v529v530dct32/dct4_16/stageA/Sub_530"Sub
+5
+v528
+v529v531dct32/dct4_16/stageA/Add_531"Add
+5
+v530
+c_8v532dct32/dct4_16/stageA/shl3_532"Mul
+5
+v530
+c_2v533dct32/dct4_16/stageA/shl1_533"Mul
+5
+v532
+v533v534dct32/dct4_16/stageA/Add_534"Add
+5
+v534
+v530v535dct32/dct4_16/stageA/Add_535"Add
+7
+v535v536dct32/dct4_16/stageA/rno5_536"rno5:pdct
+5
+v531
+c_8v537dct32/dct4_16/stageA/shl3_537"Mul
+5
+v531
+c_2v538dct32/dct4_16/stageA/shl1_538"Mul
+5
+v537
+v538v539dct32/dct4_16/stageA/Add_539"Add
+5
+v539
+v531v540dct32/dct4_16/stageA/Add_540"Add
+7
+v540v541dct32/dct4_16/stageA/rno5_541"rno5:pdct
+5
+v525
+v536v542dct32/dct4_16/stageA/Add_542"Add
+5
+v527
+v541v543dct32/dct4_16/stageA/Add_543"Add
+5
+v525
+v536v544dct32/dct4_16/stageA/Sub_544"Sub
+5
+v527
+v541v545dct32/dct4_16/stageA/Sub_545"Sub
+7
+v157v546dct32/dct4_16/stageA/rno1_546"rno1:pdct
+7
+v546v547dct32/dct4_16/stageA/rno1_547"rno1:pdct
+7
+v496v548dct32/dct4_16/stageA/rno1_548"rno1:pdct
+7
+v548v549dct32/dct4_16/stageA/rno1_549"rno1:pdct
+7
+v165v550dct32/dct4_16/stageA/rno1_550"rno1:pdct
+7
+v500v551dct32/dct4_16/stageA/rno1_551"rno1:pdct
+5
+v550
+v551v552dct32/dct4_16/stageA/Sub_552"Sub
+5
+v550
+v551v553dct32/dct4_16/stageA/Add_553"Add
+5
+v552
+c_8v554dct32/dct4_16/stageA/shl3_554"Mul
+5
+v552
+c_2v555dct32/dct4_16/stageA/shl1_555"Mul
+5
+v554
+v555v556dct32/dct4_16/stageA/Add_556"Add
+5
+v556
+v552v557dct32/dct4_16/stageA/Add_557"Add
+7
+v557v558dct32/dct4_16/stageA/rno5_558"rno5:pdct
+5
+v553
+c_8v559dct32/dct4_16/stageA/shl3_559"Mul
+5
+v553
+c_2v560dct32/dct4_16/stageA/shl1_560"Mul
+5
+v559
+v560v561dct32/dct4_16/stageA/Add_561"Add
+5
+v561
+v553v562dct32/dct4_16/stageA/Add_562"Add
+7
+v562v563dct32/dct4_16/stageA/rno5_563"rno5:pdct
+5
+v547
+v558v564dct32/dct4_16/stageA/Add_564"Add
+5
+v549
+v563v565dct32/dct4_16/stageA/Add_565"Add
+5
+v547
+v558v566dct32/dct4_16/stageA/Sub_566"Sub
+5
+v549
+v563v567dct32/dct4_16/stageA/Sub_567"Sub
+7
+v159v568dct32/dct4_16/stageA/rno1_568"rno1:pdct
+7
+v568v569dct32/dct4_16/stageA/rno1_569"rno1:pdct
+7
+v497v570dct32/dct4_16/stageA/rno1_570"rno1:pdct
+7
+v570v571dct32/dct4_16/stageA/rno1_571"rno1:pdct
+7
+v167v572dct32/dct4_16/stageA/rno1_572"rno1:pdct
+7
+v501v573dct32/dct4_16/stageA/rno1_573"rno1:pdct
+5
+v572
+v573v574dct32/dct4_16/stageA/Sub_574"Sub
+5
+v572
+v573v575dct32/dct4_16/stageA/Add_575"Add
+5
+v574
+c_8v576dct32/dct4_16/stageA/shl3_576"Mul
+5
+v574
+c_2v577dct32/dct4_16/stageA/shl1_577"Mul
+5
+v576
+v577v578dct32/dct4_16/stageA/Add_578"Add
+5
+v578
+v574v579dct32/dct4_16/stageA/Add_579"Add
+7
+v579v580dct32/dct4_16/stageA/rno5_580"rno5:pdct
+5
+v575
+c_8v581dct32/dct4_16/stageA/shl3_581"Mul
+5
+v575
+c_2v582dct32/dct4_16/stageA/shl1_582"Mul
+5
+v581
+v582v583dct32/dct4_16/stageA/Add_583"Add
+5
+v583
+v575v584dct32/dct4_16/stageA/Add_584"Add
+7
+v584v585dct32/dct4_16/stageA/rno5_585"rno5:pdct
+5
+v569
+v580v586dct32/dct4_16/stageA/Add_586"Add
+5
+v571
+v585v587dct32/dct4_16/stageA/Add_587"Add
+5
+v569
+v580v588dct32/dct4_16/stageA/Sub_588"Sub
+5
+v571
+v585v589dct32/dct4_16/stageA/Sub_589"Sub
+3
+v520
+c_16v590dct32/dct4_16/A16/shl4_590"Mul
+2
+v520
+c_2v591dct32/dct4_16/A16/shl1_591"Mul
+2
+v590
+v591v592dct32/dct4_16/A16/Sub_592"Sub
+3
+v521
+c_16v593dct32/dct4_16/A16/shl4_593"Mul
+2
+v521
+c_2v594dct32/dct4_16/A16/shl1_594"Mul
+2
+v593
+v594v595dct32/dct4_16/A16/Sub_595"Sub
+8
+v592
+v595v596dct32/dct4_16/A16/micro/Add_596"Add
+8
+v595
+v592v597dct32/dct4_16/A16/micro/Sub_597"Sub
+:
+v597v598 dct32/dct4_16/A16/micro/rnd1_598"rnd1:pdct
+8
+v596
+v598v599dct32/dct4_16/A16/micro/Sub_599"Sub
+:
+v596v600 dct32/dct4_16/A16/micro/rnd1_600"rnd1:pdct
+8
+v597
+v600v601dct32/dct4_16/A16/micro/Add_601"Add
+:
+v601v602 dct32/dct4_16/A16/micro/rnd2_602"rnd2:pdct
+8
+v599
+v602v603dct32/dct4_16/A16/micro/Sub_603"Sub
+:
+v599v604 dct32/dct4_16/A16/micro/rnd2_604"rnd2:pdct
+8
+v601
+v604v605dct32/dct4_16/A16/micro/Add_605"Add
+:
+v605v606 dct32/dct4_16/A16/micro/rnd3_606"rnd3:pdct
+8
+v603
+v606v607dct32/dct4_16/A16/micro/Sub_607"Sub
+:
+v603v608 dct32/dct4_16/A16/micro/rnd3_608"rnd3:pdct
+8
+v605
+v608v609dct32/dct4_16/A16/micro/Add_609"Add
+:
+v609v610 dct32/dct4_16/A16/micro/rnd4_610"rnd4:pdct
+8
+v607
+v610v611dct32/dct4_16/A16/micro/Add_611"Add
+:
+v607v612 dct32/dct4_16/A16/micro/rnd4_612"rnd4:pdct
+8
+v609
+v612v613dct32/dct4_16/A16/micro/Sub_613"Sub
+:
+v613v614 dct32/dct4_16/A16/micro/rnd5_614"rnd5:pdct
+8
+v611
+v614v615dct32/dct4_16/A16/micro/Sub_615"Sub
+:
+v611v616 dct32/dct4_16/A16/micro/rnd5_616"rnd5:pdct
+8
+v613
+v616v617dct32/dct4_16/A16/micro/Add_617"Add
+:
+v617v618 dct32/dct4_16/A16/micro/rnd6_618"rnd6:pdct
+8
+v615
+v618v619dct32/dct4_16/A16/micro/Add_619"Add
+:
+v615v620 dct32/dct4_16/A16/micro/rnd6_620"rnd6:pdct
+8
+v617
+v620v621dct32/dct4_16/A16/micro/Sub_621"Sub
+:
+v621v622 dct32/dct4_16/A16/micro/rnd7_622"rnd7:pdct
+8
+v619
+v622v623dct32/dct4_16/A16/micro/Add_623"Add
+:
+v619v624 dct32/dct4_16/A16/micro/rnd7_624"rnd7:pdct
+8
+v621
+v624v625dct32/dct4_16/A16/micro/Sub_625"Sub
+4
+v623
+c_512v626dct32/dct4_16/A16/shl9_626"Mul
+2
+v623
+c_8v627dct32/dct4_16/A16/shl3_627"Mul
+2
+v626
+v627v628dct32/dct4_16/A16/Sub_628"Sub
+2
+v628
+v623v629dct32/dct4_16/A16/Sub_629"Sub
+6
+v629v630dct32/dct4_16/A16/rne13_630"rne13:pdct
+4
+v625
+c_512v631dct32/dct4_16/A16/shl9_631"Mul
+2
+v625
+c_8v632dct32/dct4_16/A16/shl3_632"Mul
+2
+v631
+v632v633dct32/dct4_16/A16/Sub_633"Sub
+2
+v633
+v625v634dct32/dct4_16/A16/Sub_634"Sub
+6
+v634v635dct32/dct4_16/A16/rne13_635"rne13:pdct
+3
+v542
+c_16v636dct32/dct4_16/A16/shl4_636"Mul
+2
+v542
+c_2v637dct32/dct4_16/A16/shl1_637"Mul
+2
+v636
+v637v638dct32/dct4_16/A16/Sub_638"Sub
+3
+v543
+c_16v639dct32/dct4_16/A16/shl4_639"Mul
+2
+v543
+c_2v640dct32/dct4_16/A16/shl1_640"Mul
+2
+v639
+v640v641dct32/dct4_16/A16/Sub_641"Sub
+8
+v638
+v641v642dct32/dct4_16/A16/micro/Sub_642"Sub
+8
+v641
+v638v643dct32/dct4_16/A16/micro/Add_643"Add
+:
+v643v644 dct32/dct4_16/A16/micro/rnd1_644"rnd1:pdct
+8
+v642
+v644v645dct32/dct4_16/A16/micro/Add_645"Add
+:
+v642v646 dct32/dct4_16/A16/micro/rnd1_646"rnd1:pdct
+8
+v643
+v646v647dct32/dct4_16/A16/micro/Sub_647"Sub
+:
+v647v648 dct32/dct4_16/A16/micro/rnd2_648"rnd2:pdct
+8
+v645
+v648v649dct32/dct4_16/A16/micro/Add_649"Add
+:
+v645v650 dct32/dct4_16/A16/micro/rnd2_650"rnd2:pdct
+8
+v647
+v650v651dct32/dct4_16/A16/micro/Sub_651"Sub
+:
+v651v652 dct32/dct4_16/A16/micro/rnd3_652"rnd3:pdct
+8
+v649
+v652v653dct32/dct4_16/A16/micro/Sub_653"Sub
+:
+v649v654 dct32/dct4_16/A16/micro/rnd3_654"rnd3:pdct
+8
+v651
+v654v655dct32/dct4_16/A16/micro/Add_655"Add
+:
+v655v656 dct32/dct4_16/A16/micro/rnd4_656"rnd4:pdct
+8
+v653
+v656v657dct32/dct4_16/A16/micro/Add_657"Add
+:
+v653v658 dct32/dct4_16/A16/micro/rnd4_658"rnd4:pdct
+8
+v655
+v658v659dct32/dct4_16/A16/micro/Sub_659"Sub
+:
+v659v660 dct32/dct4_16/A16/micro/rnd5_660"rnd5:pdct
+8
+v657
+v660v661dct32/dct4_16/A16/micro/Sub_661"Sub
+:
+v657v662 dct32/dct4_16/A16/micro/rnd5_662"rnd5:pdct
+8
+v659
+v662v663dct32/dct4_16/A16/micro/Add_663"Add
+:
+v663v664 dct32/dct4_16/A16/micro/rnd6_664"rnd6:pdct
+8
+v661
+v664v665dct32/dct4_16/A16/micro/Sub_665"Sub
+:
+v661v666 dct32/dct4_16/A16/micro/rnd6_666"rnd6:pdct
+8
+v663
+v666v667dct32/dct4_16/A16/micro/Add_667"Add
+:
+v667v668 dct32/dct4_16/A16/micro/rnd7_668"rnd7:pdct
+8
+v665
+v668v669dct32/dct4_16/A16/micro/Sub_669"Sub
+:
+v665v670 dct32/dct4_16/A16/micro/rnd7_670"rnd7:pdct
+8
+v667
+v670v671dct32/dct4_16/A16/micro/Add_671"Add
+4
+v669
+c_512v672dct32/dct4_16/A16/shl9_672"Mul
+2
+v669
+c_8v673dct32/dct4_16/A16/shl3_673"Mul
+2
+v672
+v673v674dct32/dct4_16/A16/Sub_674"Sub
+2
+v674
+v669v675dct32/dct4_16/A16/Sub_675"Sub
+6
+v675v676dct32/dct4_16/A16/rne13_676"rne13:pdct
+4
+v671
+c_512v677dct32/dct4_16/A16/shl9_677"Mul
+2
+v671
+c_8v678dct32/dct4_16/A16/shl3_678"Mul
+2
+v677
+v678v679dct32/dct4_16/A16/Sub_679"Sub
+2
+v679
+v671v680dct32/dct4_16/A16/Sub_680"Sub
+6
+v680v681dct32/dct4_16/A16/rne13_681"rne13:pdct
+3
+v564
+c_16v682dct32/dct4_16/A16/shl4_682"Mul
+2
+v564
+c_2v683dct32/dct4_16/A16/shl1_683"Mul
+2
+v682
+v683v684dct32/dct4_16/A16/Sub_684"Sub
+3
+v565
+c_16v685dct32/dct4_16/A16/shl4_685"Mul
+2
+v565
+c_2v686dct32/dct4_16/A16/shl1_686"Mul
+2
+v685
+v686v687dct32/dct4_16/A16/Sub_687"Sub
+8
+v684
+v687v688dct32/dct4_16/A16/micro/Sub_688"Sub
+8
+v687
+v684v689dct32/dct4_16/A16/micro/Add_689"Add
+:
+v689v690 dct32/dct4_16/A16/micro/rnd1_690"rnd1:pdct
+8
+v688
+v690v691dct32/dct4_16/A16/micro/Add_691"Add
+:
+v688v692 dct32/dct4_16/A16/micro/rnd1_692"rnd1:pdct
+8
+v689
+v692v693dct32/dct4_16/A16/micro/Sub_693"Sub
+:
+v693v694 dct32/dct4_16/A16/micro/rnd2_694"rnd2:pdct
+8
+v691
+v694v695dct32/dct4_16/A16/micro/Sub_695"Sub
+:
+v691v696 dct32/dct4_16/A16/micro/rnd2_696"rnd2:pdct
+8
+v693
+v696v697dct32/dct4_16/A16/micro/Add_697"Add
+:
+v697v698 dct32/dct4_16/A16/micro/rnd3_698"rnd3:pdct
+8
+v695
+v698v699dct32/dct4_16/A16/micro/Add_699"Add
+:
+v695v700 dct32/dct4_16/A16/micro/rnd3_700"rnd3:pdct
+8
+v697
+v700v701dct32/dct4_16/A16/micro/Sub_701"Sub
+:
+v701v702 dct32/dct4_16/A16/micro/rnd4_702"rnd4:pdct
+8
+v699
+v702v703dct32/dct4_16/A16/micro/Add_703"Add
+:
+v699v704 dct32/dct4_16/A16/micro/rnd4_704"rnd4:pdct
+8
+v701
+v704v705dct32/dct4_16/A16/micro/Sub_705"Sub
+:
+v705v706 dct32/dct4_16/A16/micro/rnd5_706"rnd5:pdct
+8
+v703
+v706v707dct32/dct4_16/A16/micro/Sub_707"Sub
+:
+v703v708 dct32/dct4_16/A16/micro/rnd5_708"rnd5:pdct
+8
+v705
+v708v709dct32/dct4_16/A16/micro/Add_709"Add
+:
+v709v710 dct32/dct4_16/A16/micro/rnd6_710"rnd6:pdct
+8
+v707
+v710v711dct32/dct4_16/A16/micro/Add_711"Add
+:
+v707v712 dct32/dct4_16/A16/micro/rnd6_712"rnd6:pdct
+8
+v709
+v712v713dct32/dct4_16/A16/micro/Sub_713"Sub
+:
+v713v714 dct32/dct4_16/A16/micro/rnd7_714"rnd7:pdct
+8
+v711
+v714v715dct32/dct4_16/A16/micro/Add_715"Add
+:
+v711v716 dct32/dct4_16/A16/micro/rnd7_716"rnd7:pdct
+8
+v713
+v716v717dct32/dct4_16/A16/micro/Sub_717"Sub
+4
+v715
+c_512v718dct32/dct4_16/A16/shl9_718"Mul
+2
+v715
+c_8v719dct32/dct4_16/A16/shl3_719"Mul
+2
+v718
+v719v720dct32/dct4_16/A16/Sub_720"Sub
+2
+v720
+v715v721dct32/dct4_16/A16/Sub_721"Sub
+6
+v721v722dct32/dct4_16/A16/rne13_722"rne13:pdct
+4
+v717
+c_512v723dct32/dct4_16/A16/shl9_723"Mul
+2
+v717
+c_8v724dct32/dct4_16/A16/shl3_724"Mul
+2
+v723
+v724v725dct32/dct4_16/A16/Sub_725"Sub
+2
+v725
+v717v726dct32/dct4_16/A16/Sub_726"Sub
+6
+v726v727dct32/dct4_16/A16/rne13_727"rne13:pdct
+3
+v586
+c_16v728dct32/dct4_16/A16/shl4_728"Mul
+2
+v586
+c_2v729dct32/dct4_16/A16/shl1_729"Mul
+2
+v728
+v729v730dct32/dct4_16/A16/Sub_730"Sub
+3
+v587
+c_16v731dct32/dct4_16/A16/shl4_731"Mul
+2
+v587
+c_2v732dct32/dct4_16/A16/shl1_732"Mul
+2
+v731
+v732v733dct32/dct4_16/A16/Sub_733"Sub
+8
+v730
+v733v734dct32/dct4_16/A16/micro/Sub_734"Sub
+8
+v733
+v730v735dct32/dct4_16/A16/micro/Add_735"Add
+:
+v735v736 dct32/dct4_16/A16/micro/rnd1_736"rnd1:pdct
+8
+v734
+v736v737dct32/dct4_16/A16/micro/Add_737"Add
+:
+v734v738 dct32/dct4_16/A16/micro/rnd1_738"rnd1:pdct
+8
+v735
+v738v739dct32/dct4_16/A16/micro/Sub_739"Sub
+:
+v739v740 dct32/dct4_16/A16/micro/rnd2_740"rnd2:pdct
+8
+v737
+v740v741dct32/dct4_16/A16/micro/Sub_741"Sub
+:
+v737v742 dct32/dct4_16/A16/micro/rnd2_742"rnd2:pdct
+8
+v739
+v742v743dct32/dct4_16/A16/micro/Add_743"Add
+:
+v743v744 dct32/dct4_16/A16/micro/rnd3_744"rnd3:pdct
+8
+v741
+v744v745dct32/dct4_16/A16/micro/Sub_745"Sub
+:
+v741v746 dct32/dct4_16/A16/micro/rnd3_746"rnd3:pdct
+8
+v743
+v746v747dct32/dct4_16/A16/micro/Add_747"Add
+:
+v747v748 dct32/dct4_16/A16/micro/rnd4_748"rnd4:pdct
+8
+v745
+v748v749dct32/dct4_16/A16/micro/Add_749"Add
+:
+v745v750 dct32/dct4_16/A16/micro/rnd4_750"rnd4:pdct
+8
+v747
+v750v751dct32/dct4_16/A16/micro/Sub_751"Sub
+:
+v751v752 dct32/dct4_16/A16/micro/rnd5_752"rnd5:pdct
+8
+v749
+v752v753dct32/dct4_16/A16/micro/Add_753"Add
+:
+v749v754 dct32/dct4_16/A16/micro/rnd5_754"rnd5:pdct
+8
+v751
+v754v755dct32/dct4_16/A16/micro/Sub_755"Sub
+:
+v755v756 dct32/dct4_16/A16/micro/rnd6_756"rnd6:pdct
+8
+v753
+v756v757dct32/dct4_16/A16/micro/Add_757"Add
+:
+v753v758 dct32/dct4_16/A16/micro/rnd6_758"rnd6:pdct
+8
+v755
+v758v759dct32/dct4_16/A16/micro/Sub_759"Sub
+:
+v759v760 dct32/dct4_16/A16/micro/rnd7_760"rnd7:pdct
+8
+v757
+v760v761dct32/dct4_16/A16/micro/Sub_761"Sub
+:
+v757v762 dct32/dct4_16/A16/micro/rnd7_762"rnd7:pdct
+8
+v759
+v762v763dct32/dct4_16/A16/micro/Add_763"Add
+4
+v761
+c_512v764dct32/dct4_16/A16/shl9_764"Mul
+2
+v761
+c_8v765dct32/dct4_16/A16/shl3_765"Mul
+2
+v764
+v765v766dct32/dct4_16/A16/Sub_766"Sub
+2
+v766
+v761v767dct32/dct4_16/A16/Sub_767"Sub
+6
+v767v768dct32/dct4_16/A16/rne13_768"rne13:pdct
+4
+v763
+c_512v769dct32/dct4_16/A16/shl9_769"Mul
+2
+v763
+c_8v770dct32/dct4_16/A16/shl3_770"Mul
+2
+v769
+v770v771dct32/dct4_16/A16/Sub_771"Sub
+2
+v771
+v763v772dct32/dct4_16/A16/Sub_772"Sub
+6
+v772v773dct32/dct4_16/A16/rne13_773"rne13:pdct
+3
+v522
+c_16v774dct32/dct4_16/A16/shl4_774"Mul
+2
+v522
+c_2v775dct32/dct4_16/A16/shl1_775"Mul
+2
+v774
+v775v776dct32/dct4_16/A16/Sub_776"Sub
+3
+v523
+c_16v777dct32/dct4_16/A16/shl4_777"Mul
+2
+v523
+c_2v778dct32/dct4_16/A16/shl1_778"Mul
+2
+v777
+v778v779dct32/dct4_16/A16/Sub_779"Sub
+8
+v776
+v779v780dct32/dct4_16/A16/micro/Add_780"Add
+8
+v779
+v776v781dct32/dct4_16/A16/micro/Sub_781"Sub
+:
+v781v782 dct32/dct4_16/A16/micro/rnd1_782"rnd1:pdct
+8
+v780
+v782v783dct32/dct4_16/A16/micro/Sub_783"Sub
+:
+v780v784 dct32/dct4_16/A16/micro/rnd1_784"rnd1:pdct
+8
+v781
+v784v785dct32/dct4_16/A16/micro/Add_785"Add
+:
+v785v786 dct32/dct4_16/A16/micro/rnd2_786"rnd2:pdct
+8
+v783
+v786v787dct32/dct4_16/A16/micro/Sub_787"Sub
+:
+v783v788 dct32/dct4_16/A16/micro/rnd2_788"rnd2:pdct
+8
+v785
+v788v789dct32/dct4_16/A16/micro/Add_789"Add
+:
+v789v790 dct32/dct4_16/A16/micro/rnd3_790"rnd3:pdct
+8
+v787
+v790v791dct32/dct4_16/A16/micro/Sub_791"Sub
+:
+v787v792 dct32/dct4_16/A16/micro/rnd3_792"rnd3:pdct
+8
+v789
+v792v793dct32/dct4_16/A16/micro/Add_793"Add
+:
+v793v794 dct32/dct4_16/A16/micro/rnd4_794"rnd4:pdct
+8
+v791
+v794v795dct32/dct4_16/A16/micro/Add_795"Add
+:
+v791v796 dct32/dct4_16/A16/micro/rnd4_796"rnd4:pdct
+8
+v793
+v796v797dct32/dct4_16/A16/micro/Sub_797"Sub
+:
+v797v798 dct32/dct4_16/A16/micro/rnd5_798"rnd5:pdct
+8
+v795
+v798v799dct32/dct4_16/A16/micro/Sub_799"Sub
+:
+v795v800 dct32/dct4_16/A16/micro/rnd5_800"rnd5:pdct
+8
+v797
+v800v801dct32/dct4_16/A16/micro/Add_801"Add
+:
+v801v802 dct32/dct4_16/A16/micro/rnd6_802"rnd6:pdct
+8
+v799
+v802v803dct32/dct4_16/A16/micro/Add_803"Add
+:
+v799v804 dct32/dct4_16/A16/micro/rnd6_804"rnd6:pdct
+8
+v801
+v804v805dct32/dct4_16/A16/micro/Sub_805"Sub
+:
+v805v806 dct32/dct4_16/A16/micro/rnd7_806"rnd7:pdct
+8
+v803
+v806v807dct32/dct4_16/A16/micro/Add_807"Add
+:
+v803v808 dct32/dct4_16/A16/micro/rnd7_808"rnd7:pdct
+8
+v805
+v808v809dct32/dct4_16/A16/micro/Sub_809"Sub
+4
+v807
+c_512v810dct32/dct4_16/A16/shl9_810"Mul
+2
+v807
+c_8v811dct32/dct4_16/A16/shl3_811"Mul
+2
+v810
+v811v812dct32/dct4_16/A16/Sub_812"Sub
+2
+v812
+v807v813dct32/dct4_16/A16/Sub_813"Sub
+6
+v813v814dct32/dct4_16/A16/rne13_814"rne13:pdct
+4
+v809
+c_512v815dct32/dct4_16/A16/shl9_815"Mul
+2
+v809
+c_8v816dct32/dct4_16/A16/shl3_816"Mul
+2
+v815
+v816v817dct32/dct4_16/A16/Sub_817"Sub
+2
+v817
+v809v818dct32/dct4_16/A16/Sub_818"Sub
+6
+v818v819dct32/dct4_16/A16/rne13_819"rne13:pdct
+3
+v544
+c_16v820dct32/dct4_16/A16/shl4_820"Mul
+2
+v544
+c_2v821dct32/dct4_16/A16/shl1_821"Mul
+2
+v820
+v821v822dct32/dct4_16/A16/Sub_822"Sub
+3
+v545
+c_16v823dct32/dct4_16/A16/shl4_823"Mul
+2
+v545
+c_2v824dct32/dct4_16/A16/shl1_824"Mul
+2
+v823
+v824v825dct32/dct4_16/A16/Sub_825"Sub
+8
+v822
+v825v826dct32/dct4_16/A16/micro/Sub_826"Sub
+8
+v825
+v822v827dct32/dct4_16/A16/micro/Add_827"Add
+:
+v827v828 dct32/dct4_16/A16/micro/rnd1_828"rnd1:pdct
+8
+v826
+v828v829dct32/dct4_16/A16/micro/Sub_829"Sub
+:
+v826v830 dct32/dct4_16/A16/micro/rnd1_830"rnd1:pdct
+8
+v827
+v830v831dct32/dct4_16/A16/micro/Add_831"Add
+:
+v831v832 dct32/dct4_16/A16/micro/rnd2_832"rnd2:pdct
+8
+v829
+v832v833dct32/dct4_16/A16/micro/Add_833"Add
+:
+v829v834 dct32/dct4_16/A16/micro/rnd2_834"rnd2:pdct
+8
+v831
+v834v835dct32/dct4_16/A16/micro/Sub_835"Sub
+:
+v835v836 dct32/dct4_16/A16/micro/rnd3_836"rnd3:pdct
+8
+v833
+v836v837dct32/dct4_16/A16/micro/Add_837"Add
+:
+v833v838 dct32/dct4_16/A16/micro/rnd3_838"rnd3:pdct
+8
+v835
+v838v839dct32/dct4_16/A16/micro/Sub_839"Sub
+:
+v839v840 dct32/dct4_16/A16/micro/rnd4_840"rnd4:pdct
+8
+v837
+v840v841dct32/dct4_16/A16/micro/Sub_841"Sub
+:
+v837v842 dct32/dct4_16/A16/micro/rnd4_842"rnd4:pdct
+8
+v839
+v842v843dct32/dct4_16/A16/micro/Add_843"Add
+:
+v843v844 dct32/dct4_16/A16/micro/rnd5_844"rnd5:pdct
+8
+v841
+v844v845dct32/dct4_16/A16/micro/Sub_845"Sub
+:
+v841v846 dct32/dct4_16/A16/micro/rnd5_846"rnd5:pdct
+8
+v843
+v846v847dct32/dct4_16/A16/micro/Add_847"Add
+:
+v847v848 dct32/dct4_16/A16/micro/rnd6_848"rnd6:pdct
+8
+v845
+v848v849dct32/dct4_16/A16/micro/Sub_849"Sub
+:
+v845v850 dct32/dct4_16/A16/micro/rnd6_850"rnd6:pdct
+8
+v847
+v850v851dct32/dct4_16/A16/micro/Add_851"Add
+:
+v851v852 dct32/dct4_16/A16/micro/rnd7_852"rnd7:pdct
+8
+v849
+v852v853dct32/dct4_16/A16/micro/Add_853"Add
+:
+v849v854 dct32/dct4_16/A16/micro/rnd7_854"rnd7:pdct
+8
+v851
+v854v855dct32/dct4_16/A16/micro/Sub_855"Sub
+4
+v853
+c_512v856dct32/dct4_16/A16/shl9_856"Mul
+2
+v853
+c_8v857dct32/dct4_16/A16/shl3_857"Mul
+2
+v856
+v857v858dct32/dct4_16/A16/Sub_858"Sub
+2
+v858
+v853v859dct32/dct4_16/A16/Sub_859"Sub
+6
+v859v860dct32/dct4_16/A16/rne13_860"rne13:pdct
+4
+v855
+c_512v861dct32/dct4_16/A16/shl9_861"Mul
+2
+v855
+c_8v862dct32/dct4_16/A16/shl3_862"Mul
+2
+v861
+v862v863dct32/dct4_16/A16/Sub_863"Sub
+2
+v863
+v855v864dct32/dct4_16/A16/Sub_864"Sub
+6
+v864v865dct32/dct4_16/A16/rne13_865"rne13:pdct
+,
+v567v866dct32/dct4_16/A16/Neg_866"Neg
+3
+v866
+c_16v867dct32/dct4_16/A16/shl4_867"Mul
+2
+v866
+c_2v868dct32/dct4_16/A16/shl1_868"Mul
+2
+v867
+v868v869dct32/dct4_16/A16/Sub_869"Sub
+3
+v566
+c_16v870dct32/dct4_16/A16/shl4_870"Mul
+2
+v566
+c_2v871dct32/dct4_16/A16/shl1_871"Mul
+2
+v870
+v871v872dct32/dct4_16/A16/Sub_872"Sub
+8
+v869
+v872v873dct32/dct4_16/A16/micro/Sub_873"Sub
+8
+v872
+v869v874dct32/dct4_16/A16/micro/Add_874"Add
+:
+v874v875 dct32/dct4_16/A16/micro/rnd1_875"rnd1:pdct
+8
+v873
+v875v876dct32/dct4_16/A16/micro/Add_876"Add
+:
+v873v877 dct32/dct4_16/A16/micro/rnd1_877"rnd1:pdct
+8
+v874
+v877v878dct32/dct4_16/A16/micro/Sub_878"Sub
+:
+v878v879 dct32/dct4_16/A16/micro/rnd2_879"rnd2:pdct
+8
+v876
+v879v880dct32/dct4_16/A16/micro/Sub_880"Sub
+:
+v876v881 dct32/dct4_16/A16/micro/rnd2_881"rnd2:pdct
+8
+v878
+v881v882dct32/dct4_16/A16/micro/Add_882"Add
+:
+v882v883 dct32/dct4_16/A16/micro/rnd3_883"rnd3:pdct
+8
+v880
+v883v884dct32/dct4_16/A16/micro/Add_884"Add
+:
+v880v885 dct32/dct4_16/A16/micro/rnd3_885"rnd3:pdct
+8
+v882
+v885v886dct32/dct4_16/A16/micro/Sub_886"Sub
+:
+v886v887 dct32/dct4_16/A16/micro/rnd4_887"rnd4:pdct
+8
+v884
+v887v888dct32/dct4_16/A16/micro/Add_888"Add
+:
+v884v889 dct32/dct4_16/A16/micro/rnd4_889"rnd4:pdct
+8
+v886
+v889v890dct32/dct4_16/A16/micro/Sub_890"Sub
+:
+v890v891 dct32/dct4_16/A16/micro/rnd5_891"rnd5:pdct
+8
+v888
+v891v892dct32/dct4_16/A16/micro/Sub_892"Sub
+:
+v888v893 dct32/dct4_16/A16/micro/rnd5_893"rnd5:pdct
+8
+v890
+v893v894dct32/dct4_16/A16/micro/Add_894"Add
+:
+v894v895 dct32/dct4_16/A16/micro/rnd6_895"rnd6:pdct
+8
+v892
+v895v896dct32/dct4_16/A16/micro/Add_896"Add
+:
+v892v897 dct32/dct4_16/A16/micro/rnd6_897"rnd6:pdct
+8
+v894
+v897v898dct32/dct4_16/A16/micro/Sub_898"Sub
+:
+v898v899 dct32/dct4_16/A16/micro/rnd7_899"rnd7:pdct
+8
+v896
+v899v900dct32/dct4_16/A16/micro/Add_900"Add
+:
+v896v901 dct32/dct4_16/A16/micro/rnd7_901"rnd7:pdct
+8
+v898
+v901v902dct32/dct4_16/A16/micro/Sub_902"Sub
+4
+v900
+c_512v903dct32/dct4_16/A16/shl9_903"Mul
+2
+v900
+c_8v904dct32/dct4_16/A16/shl3_904"Mul
+2
+v903
+v904v905dct32/dct4_16/A16/Sub_905"Sub
+2
+v905
+v900v906dct32/dct4_16/A16/Sub_906"Sub
+6
+v906v907dct32/dct4_16/A16/rne13_907"rne13:pdct
+4
+v902
+c_512v908dct32/dct4_16/A16/shl9_908"Mul
+2
+v902
+c_8v909dct32/dct4_16/A16/shl3_909"Mul
+2
+v908
+v909v910dct32/dct4_16/A16/Sub_910"Sub
+2
+v910
+v902v911dct32/dct4_16/A16/Sub_911"Sub
+6
+v911v912dct32/dct4_16/A16/rne13_912"rne13:pdct
+,
+v589v913dct32/dct4_16/A16/Neg_913"Neg
+3
+v913
+c_16v914dct32/dct4_16/A16/shl4_914"Mul
+2
+v913
+c_2v915dct32/dct4_16/A16/shl1_915"Mul
+2
+v914
+v915v916dct32/dct4_16/A16/Sub_916"Sub
+3
+v588
+c_16v917dct32/dct4_16/A16/shl4_917"Mul
+2
+v588
+c_2v918dct32/dct4_16/A16/shl1_918"Mul
+2
+v917
+v918v919dct32/dct4_16/A16/Sub_919"Sub
+8
+v916
+v919v920dct32/dct4_16/A16/micro/Sub_920"Sub
+8
+v919
+v916v921dct32/dct4_16/A16/micro/Add_921"Add
+:
+v921v922 dct32/dct4_16/A16/micro/rnd1_922"rnd1:pdct
+8
+v920
+v922v923dct32/dct4_16/A16/micro/Sub_923"Sub
+:
+v920v924 dct32/dct4_16/A16/micro/rnd1_924"rnd1:pdct
+8
+v921
+v924v925dct32/dct4_16/A16/micro/Add_925"Add
+:
+v925v926 dct32/dct4_16/A16/micro/rnd2_926"rnd2:pdct
+8
+v923
+v926v927dct32/dct4_16/A16/micro/Sub_927"Sub
+:
+v923v928 dct32/dct4_16/A16/micro/rnd2_928"rnd2:pdct
+8
+v925
+v928v929dct32/dct4_16/A16/micro/Add_929"Add
+:
+v929v930 dct32/dct4_16/A16/micro/rnd3_930"rnd3:pdct
+8
+v927
+v930v931dct32/dct4_16/A16/micro/Add_931"Add
+:
+v927v932 dct32/dct4_16/A16/micro/rnd3_932"rnd3:pdct
+8
+v929
+v932v933dct32/dct4_16/A16/micro/Sub_933"Sub
+:
+v933v934 dct32/dct4_16/A16/micro/rnd4_934"rnd4:pdct
+8
+v931
+v934v935dct32/dct4_16/A16/micro/Sub_935"Sub
+:
+v931v936 dct32/dct4_16/A16/micro/rnd4_936"rnd4:pdct
+8
+v933
+v936v937dct32/dct4_16/A16/micro/Add_937"Add
+:
+v937v938 dct32/dct4_16/A16/micro/rnd5_938"rnd5:pdct
+8
+v935
+v938v939dct32/dct4_16/A16/micro/Add_939"Add
+:
+v935v940 dct32/dct4_16/A16/micro/rnd5_940"rnd5:pdct
+8
+v937
+v940v941dct32/dct4_16/A16/micro/Sub_941"Sub
+:
+v941v942 dct32/dct4_16/A16/micro/rnd6_942"rnd6:pdct
+8
+v939
+v942v943dct32/dct4_16/A16/micro/Add_943"Add
+:
+v939v944 dct32/dct4_16/A16/micro/rnd6_944"rnd6:pdct
+8
+v941
+v944v945dct32/dct4_16/A16/micro/Sub_945"Sub
+:
+v945v946 dct32/dct4_16/A16/micro/rnd7_946"rnd7:pdct
+8
+v943
+v946v947dct32/dct4_16/A16/micro/Add_947"Add
+:
+v943v948 dct32/dct4_16/A16/micro/rnd7_948"rnd7:pdct
+8
+v945
+v948v949dct32/dct4_16/A16/micro/Sub_949"Sub
+4
+v947
+c_512v950dct32/dct4_16/A16/shl9_950"Mul
+2
+v947
+c_8v951dct32/dct4_16/A16/shl3_951"Mul
+2
+v950
+v951v952dct32/dct4_16/A16/Sub_952"Sub
+2
+v952
+v947v953dct32/dct4_16/A16/Sub_953"Sub
+6
+v953v954dct32/dct4_16/A16/rne13_954"rne13:pdct
+4
+v949
+c_512v955dct32/dct4_16/A16/shl9_955"Mul
+2
+v949
+c_8v956dct32/dct4_16/A16/shl3_956"Mul
+2
+v955
+v956v957dct32/dct4_16/A16/Sub_957"Sub
+2
+v957
+v949v958dct32/dct4_16/A16/Sub_958"Sub
+6
+v958v959dct32/dct4_16/A16/rne13_959"rne13:pdct
+2
+v630
+v722v960dct32/dct4_16/fft/Add_960"Add
+4
+v960v961dct32/dct4_16/fft/rno1_961"rno1:pdct
+2
+v635
+v727v962dct32/dct4_16/fft/Add_962"Add
+4
+v962v963dct32/dct4_16/fft/rno1_963"rno1:pdct
+2
+v630
+v722v964dct32/dct4_16/fft/Sub_964"Sub
+4
+v964v965dct32/dct4_16/fft/rno1_965"rno1:pdct
+2
+v635
+v727v966dct32/dct4_16/fft/Sub_966"Sub
+4
+v966v967dct32/dct4_16/fft/rno1_967"rno1:pdct
+2
+v676
+v768v968dct32/dct4_16/fft/Add_968"Add
+4
+v968v969dct32/dct4_16/fft/rno1_969"rno1:pdct
+2
+v681
+v773v970dct32/dct4_16/fft/Add_970"Add
+4
+v970v971dct32/dct4_16/fft/rno1_971"rno1:pdct
+2
+v676
+v768v972dct32/dct4_16/fft/Sub_972"Sub
+4
+v972v973dct32/dct4_16/fft/rno1_973"rno1:pdct
+2
+v681
+v773v974dct32/dct4_16/fft/Sub_974"Sub
+4
+v974v975dct32/dct4_16/fft/rno1_975"rno1:pdct
+,
+v975v976dct32/dct4_16/fft/Neg_976"Neg
+2
+v961
+v969v977dct32/dct4_16/fft/Add_977"Add
+4
+v977v978dct32/dct4_16/fft/rno1_978"rno1:pdct
+2
+v963
+v971v979dct32/dct4_16/fft/Add_979"Add
+4
+v979v980dct32/dct4_16/fft/rno1_980"rno1:pdct
+2
+v961
+v969v981dct32/dct4_16/fft/Sub_981"Sub
+4
+v981v982dct32/dct4_16/fft/rno1_982"rno1:pdct
+2
+v963
+v971v983dct32/dct4_16/fft/Sub_983"Sub
+4
+v983v984dct32/dct4_16/fft/rno1_984"rno1:pdct
+2
+v965
+v976v985dct32/dct4_16/fft/Add_985"Add
+4
+v985v986dct32/dct4_16/fft/rno1_986"rno1:pdct
+2
+v967
+v973v987dct32/dct4_16/fft/Add_987"Add
+4
+v987v988dct32/dct4_16/fft/rno1_988"rno1:pdct
+2
+v965
+v976v989dct32/dct4_16/fft/Sub_989"Sub
+4
+v989v990dct32/dct4_16/fft/rno1_990"rno1:pdct
+2
+v967
+v973v991dct32/dct4_16/fft/Sub_991"Sub
+4
+v991v992dct32/dct4_16/fft/rno1_992"rno1:pdct
+2
+v814
+v907v993dct32/dct4_16/fft/Add_993"Add
+4
+v993v994dct32/dct4_16/fft/rno1_994"rno1:pdct
+2
+v819
+v912v995dct32/dct4_16/fft/Add_995"Add
+4
+v995v996dct32/dct4_16/fft/rno1_996"rno1:pdct
+2
+v814
+v907v997dct32/dct4_16/fft/Sub_997"Sub
+4
+v997v998dct32/dct4_16/fft/rno1_998"rno1:pdct
+2
+v819
+v912v999dct32/dct4_16/fft/Sub_999"Sub
+6
+v999v1000dct32/dct4_16/fft/rno1_1000"rno1:pdct
+4
+v860
+v954v1001dct32/dct4_16/fft/Add_1001"Add
+7
+v1001v1002dct32/dct4_16/fft/rno1_1002"rno1:pdct
+4
+v865
+v959v1003dct32/dct4_16/fft/Add_1003"Add
+7
+v1003v1004dct32/dct4_16/fft/rno1_1004"rno1:pdct
+4
+v860
+v954v1005dct32/dct4_16/fft/Sub_1005"Sub
+7
+v1005v1006dct32/dct4_16/fft/rno1_1006"rno1:pdct
+4
+v865
+v959v1007dct32/dct4_16/fft/Sub_1007"Sub
+7
+v1007v1008dct32/dct4_16/fft/rno1_1008"rno1:pdct
+/
+v1008v1009dct32/dct4_16/fft/Neg_1009"Neg
+5
+v994
+v1002v1010dct32/dct4_16/fft/Add_1010"Add
+7
+v1010v1011dct32/dct4_16/fft/rno1_1011"rno1:pdct
+5
+v996
+v1004v1012dct32/dct4_16/fft/Add_1012"Add
+7
+v1012v1013dct32/dct4_16/fft/rno1_1013"rno1:pdct
+5
+v994
+v1002v1014dct32/dct4_16/fft/Sub_1014"Sub
+7
+v1014v1015dct32/dct4_16/fft/rno1_1015"rno1:pdct
+5
+v996
+v1004v1016dct32/dct4_16/fft/Sub_1016"Sub
+7
+v1016v1017dct32/dct4_16/fft/rno1_1017"rno1:pdct
+5
+v998
+v1009v1018dct32/dct4_16/fft/Add_1018"Add
+7
+v1018v1019dct32/dct4_16/fft/rno1_1019"rno1:pdct
+6
+v1000
+v1006v1020dct32/dct4_16/fft/Add_1020"Add
+7
+v1020v1021dct32/dct4_16/fft/rno1_1021"rno1:pdct
+5
+v998
+v1009v1022dct32/dct4_16/fft/Sub_1022"Sub
+7
+v1022v1023dct32/dct4_16/fft/rno1_1023"rno1:pdct
+6
+v1000
+v1006v1024dct32/dct4_16/fft/Sub_1024"Sub
+7
+v1024v1025dct32/dct4_16/fft/rno1_1025"rno1:pdct
+4
+v978
+c_8v1026dct32/dct4_16/P16/shl3_1026"Mul
+4
+v978
+c_2v1027dct32/dct4_16/P16/shl1_1027"Mul
+6
+v1026
+v1027v1028dct32/dct4_16/P16/Add_1028"Add
+4
+v980
+c_8v1029dct32/dct4_16/P16/shl3_1029"Mul
+4
+v980
+c_2v1030dct32/dct4_16/P16/shl1_1030"Mul
+6
+v1029
+v1030v1031dct32/dct4_16/P16/Add_1031"Add
+<
+v1028
+v1031v1032 dct32/dct4_16/P16/micro/Sub_1032"Sub
+<
+v1031
+v1028v1033 dct32/dct4_16/P16/micro/Add_1033"Add
+=
+v1033v1034!dct32/dct4_16/P16/micro/rnd1_1034"rnd1:pdct
+<
+v1032
+v1034v1035 dct32/dct4_16/P16/micro/Add_1035"Add
+=
+v1032v1036!dct32/dct4_16/P16/micro/rnd1_1036"rnd1:pdct
+<
+v1033
+v1036v1037 dct32/dct4_16/P16/micro/Sub_1037"Sub
+=
+v1037v1038!dct32/dct4_16/P16/micro/rnd2_1038"rnd2:pdct
+<
+v1035
+v1038v1039 dct32/dct4_16/P16/micro/Add_1039"Add
+=
+v1035v1040!dct32/dct4_16/P16/micro/rnd2_1040"rnd2:pdct
+<
+v1037
+v1040v1041 dct32/dct4_16/P16/micro/Sub_1041"Sub
+=
+v1041v1042!dct32/dct4_16/P16/micro/rnd3_1042"rnd3:pdct
+<
+v1039
+v1042v1043 dct32/dct4_16/P16/micro/Add_1043"Add
+=
+v1039v1044!dct32/dct4_16/P16/micro/rnd3_1044"rnd3:pdct
+<
+v1041
+v1044v1045 dct32/dct4_16/P16/micro/Sub_1045"Sub
+=
+v1045v1046!dct32/dct4_16/P16/micro/rnd4_1046"rnd4:pdct
+<
+v1043
+v1046v1047 dct32/dct4_16/P16/micro/Sub_1047"Sub
+=
+v1043v1048!dct32/dct4_16/P16/micro/rnd4_1048"rnd4:pdct
+<
+v1045
+v1048v1049 dct32/dct4_16/P16/micro/Add_1049"Add
+=
+v1049v1050!dct32/dct4_16/P16/micro/rnd5_1050"rnd5:pdct
+<
+v1047
+v1050v1051 dct32/dct4_16/P16/micro/Sub_1051"Sub
+=
+v1047v1052!dct32/dct4_16/P16/micro/rnd5_1052"rnd5:pdct
+<
+v1049
+v1052v1053 dct32/dct4_16/P16/micro/Add_1053"Add
+=
+v1053v1054!dct32/dct4_16/P16/micro/rnd6_1054"rnd6:pdct
+<
+v1051
+v1054v1055 dct32/dct4_16/P16/micro/Sub_1055"Sub
+=
+v1051v1056!dct32/dct4_16/P16/micro/rnd6_1056"rnd6:pdct
+<
+v1053
+v1056v1057 dct32/dct4_16/P16/micro/Add_1057"Add
+=
+v1057v1058!dct32/dct4_16/P16/micro/rnd7_1058"rnd7:pdct
+<
+v1055
+v1058v1059 dct32/dct4_16/P16/micro/Add_1059"Add
+=
+v1055v1060!dct32/dct4_16/P16/micro/rnd7_1060"rnd7:pdct
+<
+v1057
+v1060v1061 dct32/dct4_16/P16/micro/Sub_1061"Sub
+7
+v1059
+c_512v1062dct32/dct4_16/P16/shl9_1062"Mul
+6
+v1059
+c_16v1063dct32/dct4_16/P16/shl4_1063"Mul
+6
+v1062
+v1063v1064dct32/dct4_16/P16/Sub_1064"Sub
+6
+v1064
+v1059v1065dct32/dct4_16/P16/Add_1065"Add
+9
+v1065v1066dct32/dct4_16/P16/rne13_1066"rne13:pdct
+7
+v1061
+c_512v1067dct32/dct4_16/P16/shl9_1067"Mul
+6
+v1061
+c_16v1068dct32/dct4_16/P16/shl4_1068"Mul
+6
+v1067
+v1068v1069dct32/dct4_16/P16/Sub_1069"Sub
+6
+v1069
+v1061v1070dct32/dct4_16/P16/Add_1070"Add
+9
+v1070v1071dct32/dct4_16/P16/rne13_1071"rne13:pdct
+4
+v982
+c_8v1072dct32/dct4_16/P16/shl3_1072"Mul
+4
+v982
+c_2v1073dct32/dct4_16/P16/shl1_1073"Mul
+6
+v1072
+v1073v1074dct32/dct4_16/P16/Add_1074"Add
+4
+v984
+c_8v1075dct32/dct4_16/P16/shl3_1075"Mul
+4
+v984
+c_2v1076dct32/dct4_16/P16/shl1_1076"Mul
+6
+v1075
+v1076v1077dct32/dct4_16/P16/Add_1077"Add
+<
+v1074
+v1077v1078 dct32/dct4_16/P16/micro/Sub_1078"Sub
+<
+v1077
+v1074v1079 dct32/dct4_16/P16/micro/Add_1079"Add
+=
+v1079v1080!dct32/dct4_16/P16/micro/rnd1_1080"rnd1:pdct
+<
+v1078
+v1080v1081 dct32/dct4_16/P16/micro/Sub_1081"Sub
+=
+v1078v1082!dct32/dct4_16/P16/micro/rnd1_1082"rnd1:pdct
+<
+v1079
+v1082v1083 dct32/dct4_16/P16/micro/Add_1083"Add
+=
+v1083v1084!dct32/dct4_16/P16/micro/rnd2_1084"rnd2:pdct
+<
+v1081
+v1084v1085 dct32/dct4_16/P16/micro/Add_1085"Add
+=
+v1081v1086!dct32/dct4_16/P16/micro/rnd2_1086"rnd2:pdct
+<
+v1083
+v1086v1087 dct32/dct4_16/P16/micro/Sub_1087"Sub
+=
+v1087v1088!dct32/dct4_16/P16/micro/rnd3_1088"rnd3:pdct
+<
+v1085
+v1088v1089 dct32/dct4_16/P16/micro/Add_1089"Add
+=
+v1085v1090!dct32/dct4_16/P16/micro/rnd3_1090"rnd3:pdct
+<
+v1087
+v1090v1091 dct32/dct4_16/P16/micro/Sub_1091"Sub
+=
+v1091v1092!dct32/dct4_16/P16/micro/rnd4_1092"rnd4:pdct
+<
+v1089
+v1092v1093 dct32/dct4_16/P16/micro/Add_1093"Add
+=
+v1089v1094!dct32/dct4_16/P16/micro/rnd4_1094"rnd4:pdct
+<
+v1091
+v1094v1095 dct32/dct4_16/P16/micro/Sub_1095"Sub
+=
+v1095v1096!dct32/dct4_16/P16/micro/rnd5_1096"rnd5:pdct
+<
+v1093
+v1096v1097 dct32/dct4_16/P16/micro/Sub_1097"Sub
+=
+v1093v1098!dct32/dct4_16/P16/micro/rnd5_1098"rnd5:pdct
+<
+v1095
+v1098v1099 dct32/dct4_16/P16/micro/Add_1099"Add
+=
+v1099v1100!dct32/dct4_16/P16/micro/rnd6_1100"rnd6:pdct
+<
+v1097
+v1100v1101 dct32/dct4_16/P16/micro/Add_1101"Add
+=
+v1097v1102!dct32/dct4_16/P16/micro/rnd6_1102"rnd6:pdct
+<
+v1099
+v1102v1103 dct32/dct4_16/P16/micro/Sub_1103"Sub
+=
+v1103v1104!dct32/dct4_16/P16/micro/rnd7_1104"rnd7:pdct
+<
+v1101
+v1104v1105 dct32/dct4_16/P16/micro/Sub_1105"Sub
+=
+v1101v1106!dct32/dct4_16/P16/micro/rnd7_1106"rnd7:pdct
+<
+v1103
+v1106v1107 dct32/dct4_16/P16/micro/Add_1107"Add
+7
+v1105
+c_512v1108dct32/dct4_16/P16/shl9_1108"Mul
+6
+v1105
+c_16v1109dct32/dct4_16/P16/shl4_1109"Mul
+6
+v1108
+v1109v1110dct32/dct4_16/P16/Sub_1110"Sub
+6
+v1110
+v1105v1111dct32/dct4_16/P16/Add_1111"Add
+9
+v1111v1112dct32/dct4_16/P16/rne13_1112"rne13:pdct
+7
+v1107
+c_512v1113dct32/dct4_16/P16/shl9_1113"Mul
+6
+v1107
+c_16v1114dct32/dct4_16/P16/shl4_1114"Mul
+6
+v1113
+v1114v1115dct32/dct4_16/P16/Sub_1115"Sub
+6
+v1115
+v1107v1116dct32/dct4_16/P16/Add_1116"Add
+9
+v1116v1117dct32/dct4_16/P16/rne13_1117"rne13:pdct
+4
+v986
+c_8v1118dct32/dct4_16/P16/shl3_1118"Mul
+4
+v986
+c_2v1119dct32/dct4_16/P16/shl1_1119"Mul
+6
+v1118
+v1119v1120dct32/dct4_16/P16/Add_1120"Add
+4
+v988
+c_8v1121dct32/dct4_16/P16/shl3_1121"Mul
+4
+v988
+c_2v1122dct32/dct4_16/P16/shl1_1122"Mul
+6
+v1121
+v1122v1123dct32/dct4_16/P16/Add_1123"Add
+<
+v1120
+v1123v1124 dct32/dct4_16/P16/micro/Sub_1124"Sub
+<
+v1123
+v1120v1125 dct32/dct4_16/P16/micro/Add_1125"Add
+=
+v1125v1126!dct32/dct4_16/P16/micro/rnd1_1126"rnd1:pdct
+<
+v1124
+v1126v1127 dct32/dct4_16/P16/micro/Add_1127"Add
+=
+v1124v1128!dct32/dct4_16/P16/micro/rnd1_1128"rnd1:pdct
+<
+v1125
+v1128v1129 dct32/dct4_16/P16/micro/Sub_1129"Sub
+=
+v1129v1130!dct32/dct4_16/P16/micro/rnd2_1130"rnd2:pdct
+<
+v1127
+v1130v1131 dct32/dct4_16/P16/micro/Sub_1131"Sub
+=
+v1127v1132!dct32/dct4_16/P16/micro/rnd2_1132"rnd2:pdct
+<
+v1129
+v1132v1133 dct32/dct4_16/P16/micro/Add_1133"Add
+=
+v1133v1134!dct32/dct4_16/P16/micro/rnd3_1134"rnd3:pdct
+<
+v1131
+v1134v1135 dct32/dct4_16/P16/micro/Add_1135"Add
+=
+v1131v1136!dct32/dct4_16/P16/micro/rnd3_1136"rnd3:pdct
+<
+v1133
+v1136v1137 dct32/dct4_16/P16/micro/Sub_1137"Sub
+=
+v1137v1138!dct32/dct4_16/P16/micro/rnd4_1138"rnd4:pdct
+<
+v1135
+v1138v1139 dct32/dct4_16/P16/micro/Add_1139"Add
+=
+v1135v1140!dct32/dct4_16/P16/micro/rnd4_1140"rnd4:pdct
+<
+v1137
+v1140v1141 dct32/dct4_16/P16/micro/Sub_1141"Sub
+=
+v1141v1142!dct32/dct4_16/P16/micro/rnd5_1142"rnd5:pdct
+<
+v1139
+v1142v1143 dct32/dct4_16/P16/micro/Sub_1143"Sub
+=
+v1139v1144!dct32/dct4_16/P16/micro/rnd5_1144"rnd5:pdct
+<
+v1141
+v1144v1145 dct32/dct4_16/P16/micro/Add_1145"Add
+=
+v1145v1146!dct32/dct4_16/P16/micro/rnd6_1146"rnd6:pdct
+<
+v1143
+v1146v1147 dct32/dct4_16/P16/micro/Sub_1147"Sub
+=
+v1143v1148!dct32/dct4_16/P16/micro/rnd6_1148"rnd6:pdct
+<
+v1145
+v1148v1149 dct32/dct4_16/P16/micro/Add_1149"Add
+=
+v1149v1150!dct32/dct4_16/P16/micro/rnd7_1150"rnd7:pdct
+<
+v1147
+v1150v1151 dct32/dct4_16/P16/micro/Sub_1151"Sub
+=
+v1147v1152!dct32/dct4_16/P16/micro/rnd7_1152"rnd7:pdct
+<
+v1149
+v1152v1153 dct32/dct4_16/P16/micro/Add_1153"Add
+7
+v1151
+c_512v1154dct32/dct4_16/P16/shl9_1154"Mul
+6
+v1151
+c_16v1155dct32/dct4_16/P16/shl4_1155"Mul
+6
+v1154
+v1155v1156dct32/dct4_16/P16/Sub_1156"Sub
+6
+v1156
+v1151v1157dct32/dct4_16/P16/Add_1157"Add
+9
+v1157v1158dct32/dct4_16/P16/rne13_1158"rne13:pdct
+7
+v1153
+c_512v1159dct32/dct4_16/P16/shl9_1159"Mul
+6
+v1153
+c_16v1160dct32/dct4_16/P16/shl4_1160"Mul
+6
+v1159
+v1160v1161dct32/dct4_16/P16/Sub_1161"Sub
+6
+v1161
+v1153v1162dct32/dct4_16/P16/Add_1162"Add
+9
+v1162v1163dct32/dct4_16/P16/rne13_1163"rne13:pdct
+4
+v990
+c_8v1164dct32/dct4_16/P16/shl3_1164"Mul
+4
+v990
+c_2v1165dct32/dct4_16/P16/shl1_1165"Mul
+6
+v1164
+v1165v1166dct32/dct4_16/P16/Add_1166"Add
+4
+v992
+c_8v1167dct32/dct4_16/P16/shl3_1167"Mul
+4
+v992
+c_2v1168dct32/dct4_16/P16/shl1_1168"Mul
+6
+v1167
+v1168v1169dct32/dct4_16/P16/Add_1169"Add
+<
+v1166
+v1169v1170 dct32/dct4_16/P16/micro/Sub_1170"Sub
+<
+v1169
+v1166v1171 dct32/dct4_16/P16/micro/Add_1171"Add
+=
+v1171v1172!dct32/dct4_16/P16/micro/rnd1_1172"rnd1:pdct
+<
+v1170
+v1172v1173 dct32/dct4_16/P16/micro/Sub_1173"Sub
+=
+v1170v1174!dct32/dct4_16/P16/micro/rnd1_1174"rnd1:pdct
+<
+v1171
+v1174v1175 dct32/dct4_16/P16/micro/Add_1175"Add
+=
+v1175v1176!dct32/dct4_16/P16/micro/rnd2_1176"rnd2:pdct
+<
+v1173
+v1176v1177 dct32/dct4_16/P16/micro/Add_1177"Add
+=
+v1173v1178!dct32/dct4_16/P16/micro/rnd2_1178"rnd2:pdct
+<
+v1175
+v1178v1179 dct32/dct4_16/P16/micro/Sub_1179"Sub
+=
+v1179v1180!dct32/dct4_16/P16/micro/rnd3_1180"rnd3:pdct
+<
+v1177
+v1180v1181 dct32/dct4_16/P16/micro/Sub_1181"Sub
+=
+v1177v1182!dct32/dct4_16/P16/micro/rnd3_1182"rnd3:pdct
+<
+v1179
+v1182v1183 dct32/dct4_16/P16/micro/Add_1183"Add
+=
+v1183v1184!dct32/dct4_16/P16/micro/rnd4_1184"rnd4:pdct
+<
+v1181
+v1184v1185 dct32/dct4_16/P16/micro/Sub_1185"Sub
+=
+v1181v1186!dct32/dct4_16/P16/micro/rnd4_1186"rnd4:pdct
+<
+v1183
+v1186v1187 dct32/dct4_16/P16/micro/Add_1187"Add
+=
+v1187v1188!dct32/dct4_16/P16/micro/rnd5_1188"rnd5:pdct
+<
+v1185
+v1188v1189 dct32/dct4_16/P16/micro/Sub_1189"Sub
+=
+v1185v1190!dct32/dct4_16/P16/micro/rnd5_1190"rnd5:pdct
+<
+v1187
+v1190v1191 dct32/dct4_16/P16/micro/Add_1191"Add
+=
+v1191v1192!dct32/dct4_16/P16/micro/rnd6_1192"rnd6:pdct
+<
+v1189
+v1192v1193 dct32/dct4_16/P16/micro/Sub_1193"Sub
+=
+v1189v1194!dct32/dct4_16/P16/micro/rnd6_1194"rnd6:pdct
+<
+v1191
+v1194v1195 dct32/dct4_16/P16/micro/Add_1195"Add
+=
+v1195v1196!dct32/dct4_16/P16/micro/rnd7_1196"rnd7:pdct
+<
+v1193
+v1196v1197 dct32/dct4_16/P16/micro/Add_1197"Add
+=
+v1193v1198!dct32/dct4_16/P16/micro/rnd7_1198"rnd7:pdct
+<
+v1195
+v1198v1199 dct32/dct4_16/P16/micro/Sub_1199"Sub
+7
+v1197
+c_512v1200dct32/dct4_16/P16/shl9_1200"Mul
+6
+v1197
+c_16v1201dct32/dct4_16/P16/shl4_1201"Mul
+6
+v1200
+v1201v1202dct32/dct4_16/P16/Sub_1202"Sub
+6
+v1202
+v1197v1203dct32/dct4_16/P16/Add_1203"Add
+9
+v1203v1204dct32/dct4_16/P16/rne13_1204"rne13:pdct
+7
+v1199
+c_512v1205dct32/dct4_16/P16/shl9_1205"Mul
+6
+v1199
+c_16v1206dct32/dct4_16/P16/shl4_1206"Mul
+6
+v1205
+v1206v1207dct32/dct4_16/P16/Sub_1207"Sub
+6
+v1207
+v1199v1208dct32/dct4_16/P16/Add_1208"Add
+9
+v1208v1209dct32/dct4_16/P16/rne13_1209"rne13:pdct
+5
+v1011
+c_8v1210dct32/dct4_16/P16/shl3_1210"Mul
+5
+v1011
+c_2v1211dct32/dct4_16/P16/shl1_1211"Mul
+6
+v1210
+v1211v1212dct32/dct4_16/P16/Add_1212"Add
+5
+v1013
+c_8v1213dct32/dct4_16/P16/shl3_1213"Mul
+5
+v1013
+c_2v1214dct32/dct4_16/P16/shl1_1214"Mul
+6
+v1213
+v1214v1215dct32/dct4_16/P16/Add_1215"Add
+<
+v1212
+v1215v1216 dct32/dct4_16/P16/micro/Sub_1216"Sub
+<
+v1215
+v1212v1217 dct32/dct4_16/P16/micro/Add_1217"Add
+=
+v1217v1218!dct32/dct4_16/P16/micro/rnd1_1218"rnd1:pdct
+<
+v1216
+v1218v1219 dct32/dct4_16/P16/micro/Add_1219"Add
+=
+v1216v1220!dct32/dct4_16/P16/micro/rnd1_1220"rnd1:pdct
+<
+v1217
+v1220v1221 dct32/dct4_16/P16/micro/Sub_1221"Sub
+=
+v1221v1222!dct32/dct4_16/P16/micro/rnd2_1222"rnd2:pdct
+<
+v1219
+v1222v1223 dct32/dct4_16/P16/micro/Add_1223"Add
+=
+v1219v1224!dct32/dct4_16/P16/micro/rnd2_1224"rnd2:pdct
+<
+v1221
+v1224v1225 dct32/dct4_16/P16/micro/Sub_1225"Sub
+=
+v1225v1226!dct32/dct4_16/P16/micro/rnd3_1226"rnd3:pdct
+<
+v1223
+v1226v1227 dct32/dct4_16/P16/micro/Sub_1227"Sub
+=
+v1223v1228!dct32/dct4_16/P16/micro/rnd3_1228"rnd3:pdct
+<
+v1225
+v1228v1229 dct32/dct4_16/P16/micro/Add_1229"Add
+=
+v1229v1230!dct32/dct4_16/P16/micro/rnd4_1230"rnd4:pdct
+<
+v1227
+v1230v1231 dct32/dct4_16/P16/micro/Sub_1231"Sub
+=
+v1227v1232!dct32/dct4_16/P16/micro/rnd4_1232"rnd4:pdct
+<
+v1229
+v1232v1233 dct32/dct4_16/P16/micro/Add_1233"Add
+=
+v1233v1234!dct32/dct4_16/P16/micro/rnd5_1234"rnd5:pdct
+<
+v1231
+v1234v1235 dct32/dct4_16/P16/micro/Add_1235"Add
+=
+v1231v1236!dct32/dct4_16/P16/micro/rnd5_1236"rnd5:pdct
+<
+v1233
+v1236v1237 dct32/dct4_16/P16/micro/Sub_1237"Sub
+=
+v1237v1238!dct32/dct4_16/P16/micro/rnd6_1238"rnd6:pdct
+<
+v1235
+v1238v1239 dct32/dct4_16/P16/micro/Sub_1239"Sub
+=
+v1235v1240!dct32/dct4_16/P16/micro/rnd6_1240"rnd6:pdct
+<
+v1237
+v1240v1241 dct32/dct4_16/P16/micro/Add_1241"Add
+=
+v1241v1242!dct32/dct4_16/P16/micro/rnd7_1242"rnd7:pdct
+<
+v1239
+v1242v1243 dct32/dct4_16/P16/micro/Add_1243"Add
+=
+v1239v1244!dct32/dct4_16/P16/micro/rnd7_1244"rnd7:pdct
+<
+v1241
+v1244v1245 dct32/dct4_16/P16/micro/Sub_1245"Sub
+7
+v1243
+c_512v1246dct32/dct4_16/P16/shl9_1246"Mul
+6
+v1243
+c_16v1247dct32/dct4_16/P16/shl4_1247"Mul
+6
+v1246
+v1247v1248dct32/dct4_16/P16/Sub_1248"Sub
+6
+v1248
+v1243v1249dct32/dct4_16/P16/Add_1249"Add
+9
+v1249v1250dct32/dct4_16/P16/rne13_1250"rne13:pdct
+7
+v1245
+c_512v1251dct32/dct4_16/P16/shl9_1251"Mul
+6
+v1245
+c_16v1252dct32/dct4_16/P16/shl4_1252"Mul
+6
+v1251
+v1252v1253dct32/dct4_16/P16/Sub_1253"Sub
+6
+v1253
+v1245v1254dct32/dct4_16/P16/Add_1254"Add
+9
+v1254v1255dct32/dct4_16/P16/rne13_1255"rne13:pdct
+5
+v1015
+c_8v1256dct32/dct4_16/P16/shl3_1256"Mul
+5
+v1015
+c_2v1257dct32/dct4_16/P16/shl1_1257"Mul
+6
+v1256
+v1257v1258dct32/dct4_16/P16/Add_1258"Add
+5
+v1017
+c_8v1259dct32/dct4_16/P16/shl3_1259"Mul
+5
+v1017
+c_2v1260dct32/dct4_16/P16/shl1_1260"Mul
+6
+v1259
+v1260v1261dct32/dct4_16/P16/Add_1261"Add
+<
+v1258
+v1261v1262 dct32/dct4_16/P16/micro/Sub_1262"Sub
+<
+v1261
+v1258v1263 dct32/dct4_16/P16/micro/Add_1263"Add
+=
+v1263v1264!dct32/dct4_16/P16/micro/rnd1_1264"rnd1:pdct
+<
+v1262
+v1264v1265 dct32/dct4_16/P16/micro/Sub_1265"Sub
+=
+v1262v1266!dct32/dct4_16/P16/micro/rnd1_1266"rnd1:pdct
+<
+v1263
+v1266v1267 dct32/dct4_16/P16/micro/Add_1267"Add
+=
+v1267v1268!dct32/dct4_16/P16/micro/rnd2_1268"rnd2:pdct
+<
+v1265
+v1268v1269 dct32/dct4_16/P16/micro/Add_1269"Add
+=
+v1265v1270!dct32/dct4_16/P16/micro/rnd2_1270"rnd2:pdct
+<
+v1267
+v1270v1271 dct32/dct4_16/P16/micro/Sub_1271"Sub
+=
+v1271v1272!dct32/dct4_16/P16/micro/rnd3_1272"rnd3:pdct
+<
+v1269
+v1272v1273 dct32/dct4_16/P16/micro/Sub_1273"Sub
+=
+v1269v1274!dct32/dct4_16/P16/micro/rnd3_1274"rnd3:pdct
+<
+v1271
+v1274v1275 dct32/dct4_16/P16/micro/Add_1275"Add
+=
+v1275v1276!dct32/dct4_16/P16/micro/rnd4_1276"rnd4:pdct
+<
+v1273
+v1276v1277 dct32/dct4_16/P16/micro/Add_1277"Add
+=
+v1273v1278!dct32/dct4_16/P16/micro/rnd4_1278"rnd4:pdct
+<
+v1275
+v1278v1279 dct32/dct4_16/P16/micro/Sub_1279"Sub
+=
+v1279v1280!dct32/dct4_16/P16/micro/rnd5_1280"rnd5:pdct
+<
+v1277
+v1280v1281 dct32/dct4_16/P16/micro/Add_1281"Add
+=
+v1277v1282!dct32/dct4_16/P16/micro/rnd5_1282"rnd5:pdct
+<
+v1279
+v1282v1283 dct32/dct4_16/P16/micro/Sub_1283"Sub
+=
+v1283v1284!dct32/dct4_16/P16/micro/rnd6_1284"rnd6:pdct
+<
+v1281
+v1284v1285 dct32/dct4_16/P16/micro/Add_1285"Add
+=
+v1281v1286!dct32/dct4_16/P16/micro/rnd6_1286"rnd6:pdct
+<
+v1283
+v1286v1287 dct32/dct4_16/P16/micro/Sub_1287"Sub
+=
+v1287v1288!dct32/dct4_16/P16/micro/rnd7_1288"rnd7:pdct
+<
+v1285
+v1288v1289 dct32/dct4_16/P16/micro/Sub_1289"Sub
+=
+v1285v1290!dct32/dct4_16/P16/micro/rnd7_1290"rnd7:pdct
+<
+v1287
+v1290v1291 dct32/dct4_16/P16/micro/Add_1291"Add
+7
+v1289
+c_512v1292dct32/dct4_16/P16/shl9_1292"Mul
+6
+v1289
+c_16v1293dct32/dct4_16/P16/shl4_1293"Mul
+6
+v1292
+v1293v1294dct32/dct4_16/P16/Sub_1294"Sub
+6
+v1294
+v1289v1295dct32/dct4_16/P16/Add_1295"Add
+9
+v1295v1296dct32/dct4_16/P16/rne13_1296"rne13:pdct
+7
+v1291
+c_512v1297dct32/dct4_16/P16/shl9_1297"Mul
+6
+v1291
+c_16v1298dct32/dct4_16/P16/shl4_1298"Mul
+6
+v1297
+v1298v1299dct32/dct4_16/P16/Sub_1299"Sub
+6
+v1299
+v1291v1300dct32/dct4_16/P16/Add_1300"Add
+9
+v1300v1301dct32/dct4_16/P16/rne13_1301"rne13:pdct
+5
+v1019
+c_8v1302dct32/dct4_16/P16/shl3_1302"Mul
+5
+v1019
+c_2v1303dct32/dct4_16/P16/shl1_1303"Mul
+6
+v1302
+v1303v1304dct32/dct4_16/P16/Add_1304"Add
+5
+v1021
+c_8v1305dct32/dct4_16/P16/shl3_1305"Mul
+5
+v1021
+c_2v1306dct32/dct4_16/P16/shl1_1306"Mul
+6
+v1305
+v1306v1307dct32/dct4_16/P16/Add_1307"Add
+<
+v1304
+v1307v1308 dct32/dct4_16/P16/micro/Sub_1308"Sub
+<
+v1307
+v1304v1309 dct32/dct4_16/P16/micro/Add_1309"Add
+=
+v1309v1310!dct32/dct4_16/P16/micro/rnd1_1310"rnd1:pdct
+<
+v1308
+v1310v1311 dct32/dct4_16/P16/micro/Add_1311"Add
+=
+v1308v1312!dct32/dct4_16/P16/micro/rnd1_1312"rnd1:pdct
+<
+v1309
+v1312v1313 dct32/dct4_16/P16/micro/Sub_1313"Sub
+=
+v1313v1314!dct32/dct4_16/P16/micro/rnd2_1314"rnd2:pdct
+<
+v1311
+v1314v1315 dct32/dct4_16/P16/micro/Sub_1315"Sub
+=
+v1311v1316!dct32/dct4_16/P16/micro/rnd2_1316"rnd2:pdct
+<
+v1313
+v1316v1317 dct32/dct4_16/P16/micro/Add_1317"Add
+=
+v1317v1318!dct32/dct4_16/P16/micro/rnd3_1318"rnd3:pdct
+<
+v1315
+v1318v1319 dct32/dct4_16/P16/micro/Sub_1319"Sub
+=
+v1315v1320!dct32/dct4_16/P16/micro/rnd3_1320"rnd3:pdct
+<
+v1317
+v1320v1321 dct32/dct4_16/P16/micro/Add_1321"Add
+=
+v1321v1322!dct32/dct4_16/P16/micro/rnd4_1322"rnd4:pdct
+<
+v1319
+v1322v1323 dct32/dct4_16/P16/micro/Add_1323"Add
+=
+v1319v1324!dct32/dct4_16/P16/micro/rnd4_1324"rnd4:pdct
+<
+v1321
+v1324v1325 dct32/dct4_16/P16/micro/Sub_1325"Sub
+=
+v1325v1326!dct32/dct4_16/P16/micro/rnd5_1326"rnd5:pdct
+<
+v1323
+v1326v1327 dct32/dct4_16/P16/micro/Sub_1327"Sub
+=
+v1323v1328!dct32/dct4_16/P16/micro/rnd5_1328"rnd5:pdct
+<
+v1325
+v1328v1329 dct32/dct4_16/P16/micro/Add_1329"Add
+=
+v1329v1330!dct32/dct4_16/P16/micro/rnd6_1330"rnd6:pdct
+<
+v1327
+v1330v1331 dct32/dct4_16/P16/micro/Add_1331"Add
+=
+v1327v1332!dct32/dct4_16/P16/micro/rnd6_1332"rnd6:pdct
+<
+v1329
+v1332v1333 dct32/dct4_16/P16/micro/Sub_1333"Sub
+=
+v1333v1334!dct32/dct4_16/P16/micro/rnd7_1334"rnd7:pdct
+<
+v1331
+v1334v1335 dct32/dct4_16/P16/micro/Add_1335"Add
+=
+v1331v1336!dct32/dct4_16/P16/micro/rnd7_1336"rnd7:pdct
+<
+v1333
+v1336v1337 dct32/dct4_16/P16/micro/Sub_1337"Sub
+7
+v1335
+c_512v1338dct32/dct4_16/P16/shl9_1338"Mul
+6
+v1335
+c_16v1339dct32/dct4_16/P16/shl4_1339"Mul
+6
+v1338
+v1339v1340dct32/dct4_16/P16/Sub_1340"Sub
+6
+v1340
+v1335v1341dct32/dct4_16/P16/Add_1341"Add
+9
+v1341v1342dct32/dct4_16/P16/rne13_1342"rne13:pdct
+7
+v1337
+c_512v1343dct32/dct4_16/P16/shl9_1343"Mul
+6
+v1337
+c_16v1344dct32/dct4_16/P16/shl4_1344"Mul
+6
+v1343
+v1344v1345dct32/dct4_16/P16/Sub_1345"Sub
+6
+v1345
+v1337v1346dct32/dct4_16/P16/Add_1346"Add
+9
+v1346v1347dct32/dct4_16/P16/rne13_1347"rne13:pdct
+5
+v1023
+c_8v1348dct32/dct4_16/P16/shl3_1348"Mul
+5
+v1023
+c_2v1349dct32/dct4_16/P16/shl1_1349"Mul
+6
+v1348
+v1349v1350dct32/dct4_16/P16/Add_1350"Add
+5
+v1025
+c_8v1351dct32/dct4_16/P16/shl3_1351"Mul
+5
+v1025
+c_2v1352dct32/dct4_16/P16/shl1_1352"Mul
+6
+v1351
+v1352v1353dct32/dct4_16/P16/Add_1353"Add
+<
+v1350
+v1353v1354 dct32/dct4_16/P16/micro/Sub_1354"Sub
+<
+v1353
+v1350v1355 dct32/dct4_16/P16/micro/Add_1355"Add
+=
+v1355v1356!dct32/dct4_16/P16/micro/rnd1_1356"rnd1:pdct
+<
+v1354
+v1356v1357 dct32/dct4_16/P16/micro/Sub_1357"Sub
+=
+v1354v1358!dct32/dct4_16/P16/micro/rnd1_1358"rnd1:pdct
+<
+v1355
+v1358v1359 dct32/dct4_16/P16/micro/Add_1359"Add
+=
+v1359v1360!dct32/dct4_16/P16/micro/rnd2_1360"rnd2:pdct
+<
+v1357
+v1360v1361 dct32/dct4_16/P16/micro/Sub_1361"Sub
+=
+v1357v1362!dct32/dct4_16/P16/micro/rnd2_1362"rnd2:pdct
+<
+v1359
+v1362v1363 dct32/dct4_16/P16/micro/Add_1363"Add
+=
+v1363v1364!dct32/dct4_16/P16/micro/rnd3_1364"rnd3:pdct
+<
+v1361
+v1364v1365 dct32/dct4_16/P16/micro/Add_1365"Add
+=
+v1361v1366!dct32/dct4_16/P16/micro/rnd3_1366"rnd3:pdct
+<
+v1363
+v1366v1367 dct32/dct4_16/P16/micro/Sub_1367"Sub
+=
+v1367v1368!dct32/dct4_16/P16/micro/rnd4_1368"rnd4:pdct
+<
+v1365
+v1368v1369 dct32/dct4_16/P16/micro/Sub_1369"Sub
+=
+v1365v1370!dct32/dct4_16/P16/micro/rnd4_1370"rnd4:pdct
+<
+v1367
+v1370v1371 dct32/dct4_16/P16/micro/Add_1371"Add
+=
+v1371v1372!dct32/dct4_16/P16/micro/rnd5_1372"rnd5:pdct
+<
+v1369
+v1372v1373 dct32/dct4_16/P16/micro/Add_1373"Add
+=
+v1369v1374!dct32/dct4_16/P16/micro/rnd5_1374"rnd5:pdct
+<
+v1371
+v1374v1375 dct32/dct4_16/P16/micro/Sub_1375"Sub
+=
+v1375v1376!dct32/dct4_16/P16/micro/rnd6_1376"rnd6:pdct
+<
+v1373
+v1376v1377 dct32/dct4_16/P16/micro/Sub_1377"Sub
+=
+v1373v1378!dct32/dct4_16/P16/micro/rnd6_1378"rnd6:pdct
+<
+v1375
+v1378v1379 dct32/dct4_16/P16/micro/Add_1379"Add
+=
+v1379v1380!dct32/dct4_16/P16/micro/rnd7_1380"rnd7:pdct
+<
+v1377
+v1380v1381 dct32/dct4_16/P16/micro/Sub_1381"Sub
+=
+v1377v1382!dct32/dct4_16/P16/micro/rnd7_1382"rnd7:pdct
+<
+v1379
+v1382v1383 dct32/dct4_16/P16/micro/Add_1383"Add
+7
+v1381
+c_512v1384dct32/dct4_16/P16/shl9_1384"Mul
+6
+v1381
+c_16v1385dct32/dct4_16/P16/shl4_1385"Mul
+6
+v1384
+v1385v1386dct32/dct4_16/P16/Sub_1386"Sub
+6
+v1386
+v1381v1387dct32/dct4_16/P16/Add_1387"Add
+9
+v1387v1388dct32/dct4_16/P16/rne13_1388"rne13:pdct
+7
+v1383
+c_512v1389dct32/dct4_16/P16/shl9_1389"Mul
+6
+v1383
+c_16v1390dct32/dct4_16/P16/shl4_1390"Mul
+6
+v1389
+v1390v1391dct32/dct4_16/P16/Sub_1391"Sub
+6
+v1391
+v1383v1392dct32/dct4_16/P16/Add_1392"Add
+9
+v1392v1393dct32/dct4_16/P16/rne13_1393"rne13:pdct
+7
+v249
+axes_1v1394output/unsqueeze_1394"	Unsqueeze
+8
+v1066
+axes_1v1395output/unsqueeze_1395"	Unsqueeze
+7
+v466
+axes_1v1396output/unsqueeze_1396"	Unsqueeze
+8
+v1393
+axes_1v1397output/unsqueeze_1397"	Unsqueeze
+7
+v270
+axes_1v1398output/unsqueeze_1398"	Unsqueeze
+8
+v1250
+axes_1v1399output/unsqueeze_1399"	Unsqueeze
+7
+v481
+axes_1v1400output/unsqueeze_1400"	Unsqueeze
+8
+v1209
+axes_1v1401output/unsqueeze_1401"	Unsqueeze
+7
+v299
+axes_1v1402output/unsqueeze_1402"	Unsqueeze
+8
+v1158
+axes_1v1403output/unsqueeze_1403"	Unsqueeze
+7
+v487
+axes_1v1404output/unsqueeze_1404"	Unsqueeze
+8
+v1301
+axes_1v1405output/unsqueeze_1405"	Unsqueeze
+7
+v329
+axes_1v1406output/unsqueeze_1406"	Unsqueeze
+8
+v1342
+axes_1v1407output/unsqueeze_1407"	Unsqueeze
+7
+v479
+axes_1v1408output/unsqueeze_1408"	Unsqueeze
+8
+v1117
+axes_1v1409output/unsqueeze_1409"	Unsqueeze
+7
+v250
+axes_1v1410output/unsqueeze_1410"	Unsqueeze
+8
+v1112
+axes_1v1411output/unsqueeze_1411"	Unsqueeze
+7
+v473
+axes_1v1412output/unsqueeze_1412"	Unsqueeze
+8
+v1347
+axes_1v1413output/unsqueeze_1413"	Unsqueeze
+7
+v335
+axes_1v1414output/unsqueeze_1414"	Unsqueeze
+8
+v1296
+axes_1v1415output/unsqueeze_1415"	Unsqueeze
+7
+v493
+axes_1v1416output/unsqueeze_1416"	Unsqueeze
+8
+v1163
+axes_1v1417output/unsqueeze_1417"	Unsqueeze
+7
+v305
+axes_1v1418output/unsqueeze_1418"	Unsqueeze
+8
+v1204
+axes_1v1419output/unsqueeze_1419"	Unsqueeze
+7
+v480
+axes_1v1420output/unsqueeze_1420"	Unsqueeze
+8
+v1255
+axes_1v1421output/unsqueeze_1421"	Unsqueeze
+7
+v275
+axes_1v1422output/unsqueeze_1422"	Unsqueeze
+8
+v1388
+axes_1v1423output/unsqueeze_1423"	Unsqueeze
+7
+v467
+axes_1v1424output/unsqueeze_1424"	Unsqueeze
+8
+v1071
+axes_1v1425output/unsqueeze_1425"	Unsqueeze
+
+v1394
+v1395
+v1396
+v1397
+v1398
+v1399
+v1400
+v1401
+v1402
+v1403
+v1404
+v1405
+v1406
+v1407
+v1408
+v1409
+v1410
+v1411
+v1412
+v1413
+v1414
+v1415
+v1416
+v1417
+v1418
+v1419
+v1420
+v1421
+v1422
+v1423
+v1424
+v1425v1426output/pack32_1426"Concat*
+axis 
+8
+v1426v1427output/words_int32_1427"Cast*	
+to 
+)
+c_9
+Wv1428output/minus_F_1428"Sub
+;
+v1428v1429output/minus_F_double_1429"Cast*	
+to 
+7
+cf_43
+v1429v1430output/two_pow_minus_F_1430"Pow
+-
+v1430
+cf_44v1431output/scale_1431"Mul
+9
+v1426v1432output/words_double_1432"Cast*	
+to 
+3
+v1432
+v1431v1433output/orthonormal_1433"Mul
+
+v1427Xoutput/X"Identity
+&
+v1433X_dctoutput/X_dct"Identitypdct32_paper*Bc_0J        *Bc_9J	       *Bc_1J       *Bc_2J       *Bc_3J       *Bc_4J       *Bc_5J       *Bc_6J       *Bc_7J       *Bc_8J       *Bc_10J
+       *Bc_11J       *Bc_12J       *Bc_13J       *Bc_14J       *Bc_15J       *Bc_16J       *Bc_17J       *Bc_18J       *Bc_19J       *Bc_20J       *Bc_21J       *Bc_22J       *Bc_23J       *Bc_24J       *Bc_25J       *Bc_26J       *Bc_27J       *Bc_28J       *Bc_29J       *Bc_30J       *Bc_31J       *Bc_m2Jþÿÿÿÿÿÿÿ*Bc_1024J       *Bc_256J       *Bc_50J2       *Bc_33J!       *Bc_32J        *Bc_128J€       *Bc_64J@       *Bc_m10Jöÿÿÿÿÿÿÿ*Bc_512J       *Baxes_1J       *Bcf_43J       @*Bcf_44JÍ;fž @Zm
+x
+
+frames
+ Rsigned 8-bit samples (-128 ... 127) as int32; frames of M samples in natural orderZ$
+W
+ word length W, 8 ... 24b}
+X
+
+frames
+ bprocessor output words X0 ... X(M-1), natural order; two's complement with F = W - 9 fraction bitsbE
+X_dct
+
+frames
+ &the same scaled to the orthonormal DCTB
+ B
+pdctrE
+title<32-point DCT processor, the paper's constants (bit-accurate)r¸
+paper®AbdolVahab Khalili Sadaghiani, Behjat Forouzandeh. Novel low-power pipelined DCT processor for real-time IoT applications. Journal of Real-Time Image Processing 20, 49 (2023)r!
+doi10.1007/s11554-023-01304-9rT
+
+repositoryFhttps://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extendedr
+transform_size32r
+
+dimensions1r
+constant_setpaperrG
+inputs=x: int32 samples -128..127; W: int64 scalar word length 8..24rL
+outputsAX: int32 processor words; X_dct: double, orthonormal DCT-II scaler
+fraction_bitsW - 9rC
+output_gain41/sqrt(32/4) (orthonormal DCT = sqrt(32/4) x output)r
+latency_clocks161rQ
+source_sha256@4596ce795f6abfb034138f3d3a7ab5cfb79e296678feb27713756de757ff99a3r
+licenseMITÊé
+rnd1"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 1 bits: floor((z + 2^0) / 2^1); hardware: (z >>> 1) + z[0], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd2"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 2 bits: floor((z + 2^1) / 2^2); hardware: (z >>> 2) + z[1], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd3"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 3 bits: floor((z + 2^2) / 2^3); hardware: (z >>> 3) + z[2], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd4"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 4 bits: floor((z + 2^3) / 2^4); hardware: (z >>> 4) + z[3], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd5"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J         :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 5 bits: floor((z + 2^4) / 2^5); hardware: (z >>> 5) + z[4], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd6"z*y:(t0"Constant*
+value*J         :
+z
+t0t1"Add:(t2"Constant*
+value*J?        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J@        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 6 bits: floor((z + 2^5) / 2^6); hardware: (z >>> 6) + z[5], the dropped MSB as the carry-inJ
+ RpdctÊé
+rnd7"z*y:(t0"Constant*
+value*J@        :
+z
+t0t1"Add:(t2"Constant*
+value*J        :
+t1
+t2t3"
+BitwiseAnd:
+t1
+t3t4"Sub:(t5"Constant*
+value*J€        :
+t4
+t5t6"Div:
+t6y"IdentityBlround half up by 7 bits: floor((z + 2^6) / 2^7); hardware: (z >>> 7) + z[6], the dropped MSB as the carry-inJ
+ RpdctÊ¸
+rne13"z*y:(t0"Constant*
+value*Jÿ       :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J         :
+t2
+t3t4"Div:(t5"Constant*
+value*J        :(t6"Constant*
+value*J        :
+t1
+t5t7"Greater:
+t1
+t5t8"Equal:
+t4
+t6t9"
+BitwiseAnd:
+t9
+t6t10"Equal:
+t8
+t10t11"And:
+t7
+t11t12"Or:
+t12t13"Cast*	
+to :
+t4
+t13t14"Add:
+t14y"IdentityBlround half to even by 13 bits (convergent rounding); hardware: (z >>> 13) + (z[12] & (z[13] | z[11:0] != 0))J
+ RpdctÊ¸
+rne16"z*y:(t0"Constant*
+value*Jÿÿ       :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J        :
+t2
+t3t4"Div:(t5"Constant*
+value*J €       :(t6"Constant*
+value*J        :
+t1
+t5t7"Greater:
+t1
+t5t8"Equal:
+t4
+t6t9"
+BitwiseAnd:
+t9
+t6t10"Equal:
+t8
+t10t11"And:
+t7
+t11t12"Or:
+t12t13"Cast*	
+to :
+t4
+t13t14"Add:
+t14y"IdentityBlround half to even by 16 bits (convergent rounding); hardware: (z >>> 16) + (z[15] & (z[16] | z[14:0] != 0))J
+ RpdctÊ¸
+rne18"z*y:(t0"Constant*
+value*Jÿÿ      :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J        :
+t2
+t3t4"Div:(t5"Constant*
+value*J        :(t6"Constant*
+value*J        :
+t1
+t5t7"Greater:
+t1
+t5t8"Equal:
+t4
+t6t9"
+BitwiseAnd:
+t9
+t6t10"Equal:
+t8
+t10t11"And:
+t7
+t11t12"Or:
+t12t13"Cast*	
+to :
+t4
+t13t14"Add:
+t14y"IdentityBlround half to even by 18 bits (convergent rounding); hardware: (z >>> 18) + (z[17] & (z[18] | z[16:0] != 0))J
+ RpdctÊ¿
+rno1"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J        :
+t2
+t3t4"Div:
+t4
+t1t5"	BitwiseOr:
+t5y"IdentityBgvon Neumann rounding (jamming) by 1 bit: (z >>> 1) | z[0], the dropped bit OR-ed into the LSB, no adderJ
+ RpdctÊƒ
+rno4"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J        :
+t2
+t3t4"Div:(t5"Constant*
+value*J        :(t6"Constant*
+value*J        :
+t1
+t5t7"Greater:
+t1
+t5t8"Equal:
+t4
+t6t9"Add:
+t4
+t6t10"	BitwiseOr:
+t8
+t10
+t4t11"Where:
+t7
+t9
+t11t12"Where:
+t12y"IdentityB`round half to odd by 4 bits: q = z >>> 4, r = z[3:0]; q + 1 if r > 2^3, q | 1 if r = 2^3, else qJ
+ RpdctÊƒ
+rno5"z*y:(t0"Constant*
+value*J        :
+z
+t0t1"
+BitwiseAnd:
+z
+t1t2"Sub:(t3"Constant*
+value*J         :
+t2
+t3t4"Div:(t5"Constant*
+value*J        :(t6"Constant*
+value*J        :
+t1
+t5t7"Greater:
+t1
+t5t8"Equal:
+t4
+t6t9"Add:
+t4
+t6t10"	BitwiseOr:
+t8
+t10
+t4t11"Where:
+t7
+t9
+t11t12"Where:
+t12y"IdentityB`round half to odd by 5 bits: q = z >>> 5, r = z[4:0]; q + 1 if r > 2^4, q | 1 if r = 2^4, else qJ
+ Rpdct

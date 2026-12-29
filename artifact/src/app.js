@@ -6,18 +6,19 @@
 const EV = JSON.parse(document.getElementById('evidence').textContent);
 const VEC = JSON.parse(document.getElementById('vectors').textContent);
 const FPGA = JSON.parse(document.getElementById('fpga').textContent);
-if (FPGA) {                                         // measured Vivado figures present: the pending claim is no longer pending
-  const c = EV.claims.find((x) => x.basis === 'pending');
-  if (c) {
-    c.basis = 'measured';
-    c.claim = `Vivado results of this repository's RTL (${FPGA.device}, ${FPGA.tool}; ${FPGA.config}): ${FPGA.dsp} DSP, ${FPGA.lut} LUT, ${FPGA.ff} FF, ${Math.round(FPGA.fmax_mhz)} MHz maximum clock, ${FPGA.power_mw} mW.`;
-    c.evidence = 'artifact/data/fpga_measured.json, read from the Vivado reports';
-  }
+if (FPGA) {                                         // measured Vivado figures present: one more claim
+  EV.claims.push({ id: `E${EV.claims.length + 1}`, basis: 'measured',
+    claim: `Vivado results of this repository's RTL (${FPGA.device}, ${FPGA.tool}; ${FPGA.config}): ${FPGA.dsp} DSP, ${FPGA.lut} LUT, ${FPGA.ff} FF, ${Math.round(FPGA.fmax_mhz)} MHz maximum clock, ${FPGA.power_mw} mW.`,
+    evidence: 'artifact/data/fpga_measured.json, read from the Vivado reports',
+    reproduce: 'vivado -mode batch -source scripts/vivado_synth.tcl' });
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
 const MODES = ['paper', 'fine'];
 const MODE_NAME = { paper: "paper's constants", fine: 'fine constants' };
 const MODE_CLS = { paper: '1', fine: '2' };
+const SIZES = [8, 16, 32, 64, 128];
+const SIZE_CLS = { 8: 'g', 16: '4', 32: '1', 64: '3', 128: '2' };
+const LONGK = ['dct16', 'dct32', 'dct64', 'dct128'];
 /* ---------------------------------------------------------------- DOM helpers ---------- */
 function put(e, props, kids) {
   for (const [k, v] of Object.entries(props || {})) {
@@ -64,6 +65,7 @@ const BASIS = {
   built: ['built', 'built here', false], live: ['live', 'live in this page', true],
   ci: ['ci', 'checked in CI', false], paper: ['paper', 'quoted from the paper', false],
   measured: ['built', 'measured with Vivado', true], pending: ['pending', 'pending', false],
+  local: ['built', 'checked on the build machine', false], projected: ['pending', 'projected, not measured', false],
 };
 function chip(kind, label) {
   const [ic, text, fill] = BASIS[kind];
@@ -320,8 +322,9 @@ function scatter(o) {
 const MAN = JSON.parse(VEC['manifest.json']);
 const VSETS = Object.keys(MAN);
 const SUFFIX = { in: 'in.txt', out: 'out.txt', stim: 'stim.hex', expect: 'expect.hex' };
-const KIND = { dct8: '8-point, streamed', dct2d8: '8 × 8 2-D, streamed', dct16: '16-point, per frame' };
-const STREAM = VSETS.filter((n) => MAN[n].kind !== 'dct16');
+const KIND = { dct8: '8-point, streamed', dct2d8: '8 × 8 2-D, streamed', dct16: '16-point', dct32: '32-point', dct64: '64-point', dct128: '128-point' };
+const STREAM = VSETS.filter((n) => MAN[n].kind === 'dct8' || MAN[n].kind === 'dct2d8');
+const ofKinds = (...k) => VSETS.filter((n) => k.includes(MAN[n].kind));
 const WORDS = (n) => MAN[n].outputs ?? MAN[n].frames * MAN[n].n;
 const LIVE = { sets: null, faults: [], manifest: null, consts: null, ms: 0, pass: null };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -344,8 +347,18 @@ function liveFaults() {
       opts: { over: (c, m) => { if (m === 'paper') negIm(c.rot[1]); } } },
     { layer: 'constant', name: 'fine constants: COR.3 scale-down without its last term', exercised: byMode('fine'),
       opts: { over: (c, m) => { if (m === 'fine') { c.rot[3].re.pop(); c.rot[3].im.pop(); } } } },
-    { layer: 'constant', name: '16-point O3 without the negation of its imaginary part', exercised: VSETS.filter((n) => MAN[n].kind === 'dct16'),
+    { layer: 'constant', name: '16-point O3 without the negation of its imaginary part', exercised: ofKinds(...LONGK),
       opts: { over: (c) => negIm(c.rot16[3]) } },
+    { layer: 'table unit', name: 'table unit A: the first direction bit of entry 1 inverted', exercised: ofKinds('dct32', 'dct64', 'dct128'),
+      opts: { plan: (q) => { const e = q.unit_a.entries[1]; e[3] = (e[3][0] === '+' ? '-' : '+') + e[3].slice(1); } } },
+    { layer: 'table unit', name: 'table unit P: two output positions exchanged', exercised: ofKinds('dct32', 'dct64', 'dct128'),
+      opts: { plan: (q) => { [q.post_l[0], q.post_l[1]] = [q.post_l[1], q.post_l[0]]; } } },
+    { layer: 'twiddle', name: 'W8 twiddle e^(j3π/4) applied as e^(jπ/4)', exercised: ofKinds('dct64', 'dct128'),
+      opts: { plan: (q) => { for (const st of q.stages) if (st.twiddle === 'p4') st.table = st.table.map((k) => (k === 'jw8' ? 'w8' : k)); } } },
+    { layer: 'rounding', name: 'FFT butterflies truncate instead of von Neumann rounding', exercised: ofKinds('dct32', 'dct64', 'dct128'),
+      opts: { fftTrunc: true } },
+    { layer: 'rounding', name: 'micro-rotations truncate the shifted word (no carry-in)', exercised: ofKinds('dct32', 'dct64', 'dct128'),
+      opts: { microTrunc: true } },
     { layer: 'rounding', name: 'safe scaling ÷2 truncates instead of OR-ing the dropped bit into the LSB', slot: 'vn', alt: (z) => Math.floor(z / 2) },
     { layer: 'rounding', name: '√2/2 products rounded half to even instead of half to odd', slot: 'rho', alt: Model.rne },
     { layer: 'rounding', name: 'rotation outputs rounded half up instead of half to even', slot: 'rne', alt: halfUp },
@@ -387,7 +400,15 @@ function checkConstants() {
     const rel = prod / P2(s) / Model.GAIN[f.k] - 1;
     return { k: f.k, rel, s, ok: D === f.D_fig6 && s === f.best_shift && close(rel, f.relative_error) };
   });
-  return { rows, fig, ok: rows.every((r) => r.ok) && fig.every((f) => f.ok) };
+  const tables = EV.plans.map((p) => {
+    const rows2 = Model.tableCheck(p).map((r) => {
+      const e = EV.table_units.find((u) => u.unit === r.unit && u.mode === p.mode && u.dct4 === p.N);
+      return { ...r, mode: p.mode, N: p.N, rec: e, ok: r.ok && !!e && close(r.worst, Math.abs(e.max_angle_err)) && close(r.gainErr, e.gain_err) };
+    });
+    return { mode: p.mode, N: p.N, rows: rows2 };
+  });
+  const tabOk = tables.every((t) => t.rows.every((r) => r.ok));
+  return { rows, fig, tables, ok: rows.every((r) => r.ok) && fig.every((f) => f.ok) && tabOk };
 }
 async function runLive(onProgress) {
   const t0 = performance.now();
@@ -437,7 +458,11 @@ const WS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
 const WSI = [8, 10, 12, 14, 16];
 const code = (t) => h('code', { text: t });
 const countBasis = (b) => EV.claims.filter((c) => c.basis === b).length;
-const LIVE_OF = { C1: 'vectors', C5: 'constants', C6: 'vectors', C8: 'vectors', C11: 'faults' };
+const LIVE_OF = { E1: 'vectors', E4: 'constants', E7: 'faults' };
+const WP = [...new Set(EV.photos.rows.map((r) => r.w))].sort((a, b) => a - b);
+const FROWS = EV.fpga.rows;
+const proj = (t) => h('span', { class: 'proj', text: t });
+const projR = (v, lo, hi, d) => h('span', { class: 'proj nowrap' }, fx(v, d), h('span', { class: 'rng', text: ` [${fx(lo, d)}–${fx(hi, d)}]` }));
 const sqnr = (n, m, w) => A1.rows.find((r) => r.n === n && r.mode === m && r.w === w).sqnr;
 const nice = (name) => name.replace(/_/g, ' ');
 const primes = (t) => String(t).replace(/'''/g, '‴').replace(/''/g, '″').replace(/'/g, '′');
@@ -472,27 +497,32 @@ function heatCell(t, text, head, rows) {
 /* ---- hero -------------------------------------------------------------------------------- */
 function renderHero() {
   const C = EV.meta.citation;
-  $('cite').append(`${C.authors}. ${C.title}. ${C.journal} ${C.volume}, ${C.article} (${C.year}). `,
-    h('a', { href: `https://doi.org/${C.doi}`, rel: 'noopener' }, `doi:${C.doi}`), ' · ',
-    h('a', { href: EV.meta.repository, rel: 'noopener' }, EV.meta.repository.replace('https://', '')));
+  $('cite').append(`Extends: ${C.authors}. ${C.title}. ${C.journal} ${C.volume}, ${C.article} (${C.year}). `,
+    h('a', { href: `https://doi.org/${C.doi}`, rel: 'noopener' }, `doi:${C.doi}`), ' · base repository ',
+    h('a', { href: EV.meta.base_repository, rel: 'noopener' }, EV.meta.base_repository.replace('https://github.com/', '')));
   const words = VSETS.reduce((s, n) => s + WORDS(n), 0);
   const num = h('div', { class: 'hero-num', text: '…' });
+  const entries = EV.plans.reduce((a, p) => a + p.unit_a.entries.length + p.unit_p.entries.length
+    + p.stages.reduce((b, st) => b + (st.unit ? st.unit.entries.length : 0), 0), 0);
   const tiles = [
     ['vec', 'golden vector sets reproduced in this browser'], ['flt', 'injected faults caught by the vectors'],
-    ['ovf', 'configurations scanned, no word overflows'], ['img', 'photographs, plus a ladder from QCIF to 1080p'],
+    ['tab', 'table-unit entries recomputed here against their target angles'], ['proj', '128-point processor at WL = 8: projected LUTs and mW, not measured'],
   ].map(([id, label]) => h('div', { class: 'stat' }, h('b', { id: `stat-${id}`, text: '…' }), h('span', { text: label })));
   $('hero').append(
-    h('div', {}, num, h('div', { class: 'hero-cap', text: `of ${int(words)} output words reproduced bit for bit, and on the expected clock, by a model written for this page` })),
+    h('div', {}, num, h('div', { class: 'hero-cap', text: `of ${int(words)} output words of the 8- to 128-point processors reproduced bit for bit by a model written for this page` })),
     ...tiles);
-  $('stat-ovf').textContent = `${OV.rows.filter((r) => r.failures === 0).length} / ${OV.rows.length}`;
-  $('stat-img').textContent = String(PH.images.length);
-  const nb = countBasis('built'), nc = countBasis('ci'), np = countBasis('paper'), nm = countBasis('measured'), nq = countBasis('pending');
-  $('hero-lede').textContent = `${EV.claims.length} claims, each with its evidence and the command that reproduces it: ${nb} computed in this build, ${nc} checked by CI jobs, ${np} quoted from the paper${nm ? `, ${nm} measured with Vivado` : ''}${nq ? `, ${nq} pending a measurement (the repository's own FPGA figures)` : ''}.`;
+  const p128 = FROWS.find((r) => r.M === 128 && r.mode === 'paper' && r.w === 8);
+  $('stat-proj').textContent = `${int(Math.round(p128.lut))} · ${fx(p128.mw, 0)}`;
+  $('stat-proj').classList.add('proj');
+  const nb = countBasis('built'), nl = countBasis('local'), nc = countBasis('ci') + countBasis('pending'), np = countBasis('paper'), nq = countBasis('projected');
+  $('hero-lede').textContent = `The paper's 16-point processor extended by recursive halving to 32, 64 and 128 points: stage 1 folds the input, the M/2-point processor takes the halved sums, a DCT-IV unit of M/2 points the differences. ${EV.claims.length} claims, each with its evidence and the command that reproduces it: ${nb} computed in this build, ${nl} checked on the build machine (RTL and netlist simulation, C simulation), ${nc} checked by CI jobs, ${np} quoted from the paper, ${nq} projected from the paper's measurements and this repository's counts (marked red; not measured).`;
   return () => {
     const okWords = VSETS.filter((n) => LIVE.sets[n].ok).reduce((a, n) => a + WORDS(n), 0);
     num.textContent = int(okWords);
     $('stat-vec').textContent = `${VSETS.filter((n) => LIVE.sets[n].ok).length} / ${VSETS.length}`;
     $('stat-flt').textContent = `${LIVE.faults.filter((f) => f.caught).length} / ${LIVE.faults.length}`;
+    const tabs = LIVE.consts.tables.flatMap((t) => t.rows);
+    $('stat-tab').textContent = `${int(entries)}${tabs.every((r) => r.ok) ? '' : ' (FAIL)'}`;
   };
 }
 
@@ -507,7 +537,7 @@ function renderClaims() {
     tbody.replaceChildren();
     liveChips.length = 0;
     for (const c of EV.claims.filter(matches)) {
-      const pend = c.basis === 'pending';
+      const pend = c.basis === 'pending' || c.basis === 'projected';
       const chips = [BASIS[c.basis] ? chip(c.basis) : status('fail', c.basis)];
       if (LIVE_OF[c.id]) { const lc = chip('live'); liveChips.push([lc, LIVE_OF[c.id]]); chips.push(lc); }
       tbody.append(h('tr', {},
@@ -519,7 +549,7 @@ function renderClaims() {
     }
     paintLive();
   };
-  const keys = ['all', 'built', 'live', 'ci', 'paper', 'measured', 'pending'].filter((k) => k === 'all' || k === 'live' || countBasis(k) > 0);
+  const keys = ['all', 'built', 'live', 'local', 'ci', 'paper', 'projected', 'measured', 'pending'].filter((k) => k === 'all' || k === 'live' || countBasis(k) > 0);
   const buttons = keys.map((k) => {
     const n = k === 'all' ? EV.claims.length : k === 'live' ? EV.claims.filter((c) => LIVE_OF[c.id]).length : countBasis(k);
     return h('button', { class: 'btn', type: 'button', 'aria-pressed': String(k === 'all') }, `${k === 'all' ? 'All' : BASIS[k][1]} (${n})`);
@@ -554,9 +584,9 @@ function renderVerify() {
   host.append(
     h('div', { class: 'row', style: 'margin-bottom:12px' }, btn, prog),
     h('div', { class: 'card' }, head('Golden vector sets',
-      'The files the RTL, HLS and MATLAB test benches read. Their SHA-256 is computed here and compared with the digest recorded at build time; then the page model replays every set, clock by clock for the streamed sets (input pauses included) and frame by frame for the 16-point sets.'), vec),
+      'The files the RTL, HLS and MATLAB test benches read. Their SHA-256 is computed here and compared with the digest recorded at build time; then the page model replays every set: the 8-point and 8 × 8 sets clock by clock (input pauses included); the 16- to 128-point sets frame by frame, from in.txt and from the enabled words of stim.hex, with the first output after exactly the latency in enabled clocks. Their cycle-exact schedule is checked by the RTL simulation and the Python cycle model (claims E1, E9).'), vec),
     h('div', { class: 'card' }, head('Can the vectors fail? Deliberate faults in the page model',
-      'Each fault changes one constant, rounding rule or schedule entry. The vectors must notice it, and only sets in which the fault changes a value may fail.'), flt),
+      'Each fault changes one constant, rounding rule, schedule entry or table-unit entry. The vectors must notice it, and only sets in which the fault changes a value may fail.'), flt),
     h('div', { class: 'card' }, head('The same test in Python, and second routes',
       'Recorded when the page was built: faults injected into the Python bit-accurate and cycle-accurate models, and checks that reach the same numbers another way.'), py));
   const fill = () => {
@@ -564,9 +594,9 @@ function renderVerify() {
       head: ['Set', 'Transform', 'Constants', 'W', 'Frames', 'Words', 'Pauses', 'SHA-256', 'Replay'], num: [3, 4, 5, 6],
       rows: VSETS.map((n) => {
         const s = LIVE.sets[n], e = MAN[n], r = s.replay;
-        const where = e.kind === 'dct16' ? `${int(r.words)} words` : `${int(r.words)} words, first at clock ${r.first} (expected ${r.expectedFirst})`;
+        const where = `${int(r.words)} words, first at clock ${r.first} (expected ${r.expectedFirst})`;
         return [code(n), KIND[e.kind], MODE_NAME[e.mode], e.w, int(e.frames), int(WORDS(n)),
-                e.kind === 'dct16' ? '–' : int(Model.pauses(VEC.sets[n].stim)),
+                VEC.sets[n].stim === undefined ? '–' : int(Model.pauses(VEC.sets[n].stim)),
                 status(s.match === s.nfiles ? 'pass' : 'fail', `${s.match}/${s.nfiles} files`),
                 status(r.ok ? 'pass' : 'fail', r.ok ? where : `${int(r.mismatches)} mismatches; ${where}`)];
       }),
@@ -593,37 +623,40 @@ function renderVerify() {
 }
 
 /* ---- accuracy ---------------------------------------------------------------------------- */
+function pooledPsnr(n, m, w) {
+  const rs = PH.rows.filter((r) => r.n === n && r.mode === m && r.w === w);
+  if (!rs.length) return null;
+  const mse = rs.reduce((a, r) => a + (r.exact ? 0 : (255 * 255) / Math.pow(10, r.psnr / 10)), 0) / rs.length;
+  return mse === 0 ? Infinity : 10 * Math.log10((255 * 255) / mse);
+}
+const pp = (v) => (v === null ? '–' : v === Infinity ? 'exact' : fx(v, 1));
+
 function renderAccuracy() {
   const host = $('accuracy-body');
   const lim = EV.ss2_limit;
-  const sq = (n) => card({
-    title: `${n}-point transform: SQNR against word length W`,
-    sub: `${int(A1.inputs)} random 8-bit frames; reference: the double-precision DCT scaled like the processor's output`,
-    legend: [legendKey(MODE_CLS.paper, MODE_NAME.paper), legendKey(MODE_CLS.fine, MODE_NAME.fine)],
+  const sq = (m) => card({
+    title: `1-D SQNR against word length W, ${MODE_NAME[m]}`,
+    sub: `uniform random 8-bit frames (${SIZES.map((n) => `${n} points: ${int(A1.frames[n])}`).join(', ')}); reference: the double-precision DCT scaled like the processor's output`,
+    legend: SIZES.map((n) => legendKey(SIZE_CLS[n], `${n} points`)),
     fig: figure(lineChart({
-      xs: WS, xTitle: 'W', yTitle: 'SQNR (dB)', y: { min: 20, max: 100, fmt: String }, height: 300, rightPad: 70,
-      series: MODES.map((m) => ({ name: MODE_NAME[m], cls: `c${MODE_CLS[m]}`, values: WS.map((w) => sqnr(n, m, w)), label: m })),
-      refs: n === 8 ? [{ y: lim.exact, cls: 'cg', side: 'r', label: `paper's rotations with √2/2 exact: ${fx(lim.exact, 1)} dB`, short: `√2/2 exact ${fx(lim.exact, 1)}` }] : [],
+      xs: WS, xTitle: 'W', yTitle: 'SQNR (dB)', y: m === 'paper' ? { min: 15, max: 40, fmt: String } : { min: 15, max: 90, fmt: String }, height: 300, rightPad: 48,
+      series: SIZES.map((n) => ({ name: `${n} points`, cls: `c${SIZE_CLS[n]}`, values: WS.map((w) => sqnr(n, m, w)), label: String(n) })),
       valFmt: (v) => `${fx(v, 2)} dB`,
     })),
-    table: { head: ['W', ...MODES.map((m) => MODE_NAME[m])], num: [0, 1, 2], rows: [...WS, 24].map((w) => [w, ...MODES.map((m) => fx(sqnr(n, m, w), 2))]) },
+    table: { head: ['W', ...SIZES.map((n) => `${n} points`)], num: [0, 1, 2, 3, 4, 5], rows: [...WS, 24].map((w) => [w, ...SIZES.map((n) => fx(sqnr(n, m, w), 2))]) },
   });
   const meanOf = (n, m, w, key) => {
     const rs = PH.rows.filter((r) => r.n === n && r.mode === m && r.w === w);
-    if (key === 'psnr') {
-      const fin = rs.filter((r) => !r.exact);
-      return { v: fin.length ? fin.reduce((a, r) => a + r.psnr, 0) / fin.length : null, exact: rs.length - fin.length, of: rs.length };
-    }
     return { v: rs.reduce((a, r) => a + r[key], 0) / rs.length };
   };
   const ss = (n) => {
     const tab = n === 8 ? 'table6' : 'table7';
     return card({
       title: `${n} × ${n} blocks: mean SSIM of the reconstructed photographs`,
-      sub: `this repository: ${PH.images.length} photographs below; the paper: Table ${n === 8 ? 6 : 7}, BSD-100 (quoted)`,
+      sub: `this repository: ${PH.images.length} photographs; the paper: Table ${n === 8 ? 6 : 7}, BSD-100 (quoted)`,
       legend: [legendKey(MODE_CLS.paper, `this repository, ${MODE_NAME.paper}`), legendKey('g', `paper, Table ${n === 8 ? 6 : 7} (quoted)`, '', true)],
       fig: figure(lineChart({
-        xs: WSI, xTitle: 'W', yTitle: 'SSIM', y: { min: 0.5, max: 1, fmt: (v) => fx(v, 1) }, height: 300, rightPad: 16,
+        xs: WSI, xTitle: 'W', yTitle: 'SSIM', y: { min: 0.5, max: 1, fmt: (v) => fx(v, 1) }, height: 280, rightPad: 16,
         series: [{ name: `this repository, ${MODE_NAME.paper}`, cls: `c${MODE_CLS.paper}`, values: WSI.map((w) => meanOf(n, 'paper', w, 'ssim').v), label: false },
                  { name: `Table ${n === 8 ? 6 : 7} (paper)`, cls: 'cg', dash: true, values: EV.paper[tab].Proposed, label: false }],
         valFmt: (v) => fx(v, 4),
@@ -632,18 +665,15 @@ function renderAccuracy() {
                rows: WSI.map((w, i) => [w, ...MODES.map((m) => fx(meanOf(n, m, w, 'ssim').v, 4)), fx(EV.paper[tab].Proposed[i], 3)]) },
     });
   };
-  const psnrRows = WSI.map((w) => [w, ...[8, 16].flatMap((n) => MODES.map((m) => {
-    const r = meanOf(n, m, w, 'psnr');
-    return r.v === null ? 'exact (all)' : `${fx(r.v, 2)}${r.exact ? ` (exact on ${r.exact})` : ''}`;
-  }))]);
-  const plateau = WS.find((w) => sqnr(8, 'paper', 16) - sqnr(8, 'paper', w) < 0.1);
-  const exactFrom = (n) => WSI.find((w) => PH.rows.filter((r) => r.n === n && r.mode === 'fine' && r.w === w).every((r) => r.exact));
-  const ex8 = exactFrom(8), ex16 = exactFrom(16);
-  const exText = ex8 || ex16 ? ` and reach exact 8-bit reconstruction of every photograph${ex8 ? ` from W = ${ex8} on with 8 × 8 blocks` : ''}${ex8 && ex16 ? ' and' : ''}${ex16 ? ` from W = ${ex16} on with 16 × 16 blocks` : ''}` : '';
-  host.append(h('div', { class: 'grid2' }, sq(8), sq(16)), h('div', { class: 'grid2' }, ss(8), ss(16)),
-    card({ title: 'Mean PSNR of the reconstructed photographs (dB)', sub: 'reconstruction: double-precision inverse DCT of the processor\'s coefficients, rounded to 8 bits', fig: null,
-      extra: tableEl({ head: ['W', '8 × 8, paper\'s', '8 × 8, fine', '16 × 16, paper\'s', '16 × 16, fine'], num: [0, 1, 2, 3, 4], rows: psnrRows }),
-      note: `With the paper's constants the 8-point SQNR stops rising at W = ${plateau} (${fx(sqnr(8, 'paper', plateau), 1)} dB): the stage-3 scaling of x″4 and x″7 by 0.1011₂ = 0.6875 instead of √2/2 (−2.8 %) sets the level (${fx(lim['0.1011_2'], 1)} dB in floating point; ${fx(lim.exact, 1)} dB with √2/2 exact and the paper's rotations). The fine constants remove that limit${exText}. The paper's SSIM values are averages over BSD-100; the repository's are over the photographs listed below, SSIM of the 8-bit reconstruction against the original.` }));
+  const lim24 = SIZES.map((n) => [n, ...MODES.map((m) => fx(sqnr(n, m, 24), 2))]);
+  host.append(h('div', { class: 'grid2' }, sq('paper'), sq('fine')),
+    card({ title: 'PSNR of the reconstructed photographs (dB)', sub: `PSNR of the mean squared error over the ${PH.images.length} photographs ("exact": every pixel of every photograph reconstructed); reconstruction: double-precision inverse DCT of the processor's coefficients, rounded to 8 bits`, fig: null,
+      extra: tableEl({ head: ['W', ...MODES.flatMap((m) => SIZES.map((n) => `${n} × ${n}, ${m === 'paper' ? "paper's" : 'fine'}`))], num: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        rows: WP.map((w) => [w, ...MODES.flatMap((m) => SIZES.map((n) => pp(pooledPsnr(n, m, w))))]) }, 'compact'),
+      note: `Each doubling of the block side divides the 2-D coefficients by 2 more (the 1-D gain is 1/√(M/4), once per pass) and adds one more fold to the path, so the larger blocks need about one more bit of W for the same error: with the fine constants the 8 × 8 result at W = 12 is reached at W = 12, 13, 14, 15, 16 for 8 × 8 … 128 × 128. The paper's constants stop each size at its own ceiling, whatever W (last rows).` }),
+    h('div', { class: 'grid2' }, ss(8), ss(16)),
+    card({ title: 'SQNR at W = 24: the limit set by the constants (dB)', fig: null, extra: tableEl({ head: ['Points', ...MODES.map((m) => MODE_NAME[m])], num: [0, 1, 2], rows: lim24 }),
+      note: `With the paper's constants the 8-point SQNR stops at ${fx(sqnr(8, 'paper', 24), 1)} dB: the stage-3 scaling by 0.1011₂ = 0.6875 instead of √2/2 (−2.8 %) sets that level (${fx(lim['0.1011_2'], 1)} dB in floating point; ${fx(lim.exact, 1)} dB with √2/2 exact). The 16- to 128-point processors reuse that constant in stage A and in the W8 twiddles, and their table units with eight micro-rotations add angle errors up to 7.6e-3 rad, so they stop near 31–33 dB; the fine constants (16 micro-rotations, angle errors below 3.1e-5 rad) leave the word length as the only limit.` }));
 }
 
 /* ---- photographs and sizes --------------------------------------------------------------- */
@@ -656,9 +686,9 @@ function renderPhotos() {
     const val = (r) => (st.metric === 'psnr' ? (r.exact ? null : r.psnr) : r.ssim);
     const vals = rows.map(val).filter((v) => v !== null);
     const lo = Math.min(...vals), hi = Math.max(...vals);
-    const head = h('tr', {}, h('th', { text: 'Photograph' }), h('th', { text: 'Size' }), WSI.map((w) => h('th', { text: `W = ${w}` })));
+    const head = h('tr', {}, h('th', { text: 'Photograph' }), h('th', { text: 'Size' }), WP.map((w) => h('th', { text: `W = ${w}` })));
     const body = PH.images.map((im) => h('tr', {}, h('th', { text: nice(im.name) }), h('td', { class: 'small nowrap', text: `${im.shape[1]} × ${im.shape[0]}` }),
-      WSI.map((w) => {
+      WP.map((w) => {
         const r = rows.find((q) => q.image === im.name && q.w === w), v = val(r);
         const t = v === null ? 1 : hi > lo ? (v - lo) / (hi - lo) : 1;
         const text = v === null ? 'exact' : st.metric === 'psnr' ? fx(v, 1) : fx(v, 4);
@@ -669,79 +699,72 @@ function renderPhotos() {
     box.replaceChildren(h('div', { class: 'tw' }, h('table', { class: 'heat' }, h('thead', {}, head), h('tbody', {}, body))));
   };
   const ctl = h('div', { class: 'ctl' },
-    seg('Blocks', [[8, '8 × 8'], [16, '16 × 16']], st.n, (v) => { st.n = v; paint(); }),
+    seg('Blocks', SIZES.map((n) => [n, `${n} × ${n}`]), st.n, (v) => { st.n = v; paint(); }),
     seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), st.mode, (v) => { st.mode = v; paint(); }),
     seg('Measure', [['psnr', 'PSNR (dB)'], ['ssim', 'SSIM']], st.metric, (v) => { st.metric = v; paint(); }));
   paint();
-  host.append(card({ title: 'Photographs at their own sizes', sub: `${PH.images.length} photographs from ${Math.min(...PH.images.map((i) => i.shape[0] * i.shape[1])).toLocaleString('en-US')} to ${Math.max(...PH.images.map((i) => i.shape[0] * i.shape[1])).toLocaleString('en-US')} pixels; luma of the colour images; sizes that are not multiples of the block are padded by repeating the edge`,
+  host.append(card({ title: 'Photographs at their own sizes', sub: `${PH.images.length} photographs from ${Math.min(...PH.images.map((i) => i.shape[0] * i.shape[1])).toLocaleString('en-US')} to ${Math.max(...PH.images.map((i) => i.shape[0] * i.shape[1])).toLocaleString('en-US')} pixels, through the 2-D processors (rows, transpose, columns) with blocks of 8 × 8 to 128 × 128; luma of the colour images; edges repeated up to a multiple of the block`,
     fig: null, extra: h('div', {}, ctl, box),
     note: 'Colour runs from the lowest to the highest value shown. "exact" marks a reconstruction equal to the original in every pixel (PSNR infinite). All are scikit-image sample images.' }));
 
   /* resolution ladder */
-  const SIZES = ['QCIF', 'CIF', 'VGA', '720p', '1080p'];
+  const RS = ['QCIF', 'CIF', 'VGA', '720p', '1080p'];
   const SRC = [...new Set(LAD.rows.map((r) => r.source))];
   const lst = { n: 8, w: 12, metric: 'psnr' };
   const ladRow = (src, size, n, w) => LAD.rows.find((r) => r.source === src && r.size === size && r.n === n && r.w === w);
   const lfig = figure(lineChart({
-    xs: [0, 1, 2, 3, 4], xFmt: (i) => SIZES[i], xTitle: '', height: 290, rightPad: 16,
+    xs: [0, 1, 2, 3, 4], xFmt: (i) => RS[i], xTitle: '', height: 290, rightPad: 16,
     get yTitle() { return lst.metric === 'psnr' ? 'PSNR (dB)' : 'SSIM'; },
     get y() {
-      const v = SRC.flatMap((s) => SIZES.map((z) => { const r = ladRow(s, z, lst.n, lst.w); return lst.metric === 'psnr' ? r.psnr : r.ssim; })).filter((x) => x !== null);
+      const v = SRC.flatMap((s) => RS.map((z) => { const r = ladRow(s, z, lst.n, lst.w); return lst.metric === 'psnr' ? r.psnr : r.ssim; })).filter((x) => x !== null);
       if (lst.metric === 'psnr') return { min: Math.floor((Math.min(...v) - 1) / 5) * 5, max: Math.ceil((Math.max(...v) + 1) / 5) * 5, fmt: String };
       return { min: Math.max(0, Math.floor((Math.min(...v) - 0.02) * 20) / 20), max: 1, fmt: (x) => fx(x, 2) };
     },
     get series() {
       return SRC.map((s, i) => ({ name: nice(s), cls: `c${i + 1}`, label: false,
-        values: SIZES.map((z) => { const r = ladRow(s, z, lst.n, lst.w); return lst.metric === 'psnr' ? r.psnr : r.ssim; }) }));
+        values: RS.map((z) => { const r = ladRow(s, z, lst.n, lst.w); return lst.metric === 'psnr' ? r.psnr : r.ssim; }) }));
     },
     valFmt: (v) => (lst.metric === 'psnr' ? `${fx(v, 2)} dB` : fx(v, 4)),
   }));
   const rerender = () => lfig.render();
   const lctl = h('div', { class: 'ctl' },
-    seg('Blocks', [[8, '8 × 8'], [16, '16 × 16']], lst.n, (v) => { lst.n = v; rerender(); }),
+    seg('Blocks', SIZES.map((n) => [n, `${n} × ${n}`]), lst.n, (v) => { lst.n = v; rerender(); }),
     seg('W', [8, 12, 16].map((w) => [w, String(w)]), lst.w, (v) => { lst.w = v; rerender(); }),
     seg('Measure', [['psnr', 'PSNR (dB)'], ['ssim', 'SSIM']], lst.metric, (v) => { lst.metric = v; rerender(); }));
-  function ladderNote() {
-    const span = (n, w, key) => {
-      const d = SRC.map((s) => { const a = ladRow(s, 'QCIF', n, w), b = ladRow(s, '1080p', n, w); return [a[key], b[key]]; });
-      return d;
-    };
-    const p8 = SRC.map((s) => SIZES.map((z) => ladRow(s, z, 8, 8).psnr)).flat();
-    const s8 = span(8, 8, 'ssim'), p16 = span(8, 16, 'psnr');
-    return `With 8 × 8 blocks at W = 8 rounding dominates the error and its size does not depend on the picture: PSNR stays between ${fx(Math.min(...p8), 1)} and ${fx(Math.max(...p8), 1)} dB on every rung, while SSIM falls from QCIF to 1080p (${SRC.map((s, i) => `${nice(s)} ${fx(s8[i][0], 3)} → ${fx(s8[i][1], 3)}`).join(', ')}), because the blocks of a larger frame of the same scene are smoother and the same error is a larger part of their local contrast. From W = 12 on the error of the paper's constants grows with the AC coefficients of a block, and PSNR rises with the frame size (W = 16: ${SRC.map((s, i) => `${nice(s)} ${fx(p16[i][0], 1)} → ${fx(p16[i][1], 1)} dB`).join(', ')}).`;
-  }
-  const timing = SIZES.map((z) => {
-    const r8 = ladRow(SRC[0], z, 8, 12), r16 = ladRow(SRC[0], z, 16, 12);
-    const ms = r8.clocks_per_frame / PAPER_F8 / 1e3;   // clocks / MHz = microseconds
-    return [z, h('span', { class: 'nowrap', text: `${r8.shape[1]} × ${r8.shape[0]}` }), int(r8.blocks), pct(r8.pad_fraction, 1), int(r16.blocks),
-            h('span', { class: 'nowrap', text: `${r16.padded[1]} × ${r16.padded[0]}` }), pct(r16.pad_fraction, 1),
-            int(r8.clocks_per_frame), int(r8.first_coefficient_clock), fx(ms, 3), fx(1000 / ms, 1)];
-  });
-  host.append(card({ title: 'Resolution ladder: the same scenes from QCIF to 1080p (8 × 8 or 16 × 16 blocks, paper\'s constants)', sub: `${SRC.map(nice).join(', ')}: centre crop to the aspect ratio, then Lanczos resampling to each size`,
+  host.append(card({ title: 'Resolution ladder: the same scenes from QCIF to 1080p (paper\'s constants)', sub: `${SRC.map(nice).join(', ')}: centre crop to the aspect ratio, then Lanczos resampling to each size`,
     fig: lfig, legend: SRC.map((s, i) => legendKey(String(i + 1), nice(s))), extra: h('div', {}, lctl,
       h('details', {}, h('summary', { text: 'All ladder results' }), tableEl({ head: ['Scene', 'Size', 'Blocks', 'W', 'PSNR (dB)', 'SSIM'], num: [3, 4, 5],
         rows: LAD.rows.map((r) => [nice(r.source), r.size, `${r.n} × ${r.n}`, r.w, r.exact ? 'exact' : fx(r.psnr, 2), fx(r.ssim, 4)]) }))),
-    note: ladderNote() }),
-  card({ title: 'Frame timing of the 8 × 8 processor, and padding', sub: `clock counts from the cycle-accurate model of this repository; the last two columns run those clocks at ${PAPER_F8} MHz, the clock frequency the paper reports for its 8-point design (Table 3, quoted)`,
-    fig: null, extra: tableEl({ head: ['Size', 'Pixels', '8 × 8 blocks', 'Padding', '16 × 16 blocks', 'Padded to', 'Padding', 'Clocks per frame', 'First output (clock)', `ms/frame at ${PAPER_F8} MHz`, `frames/s at ${PAPER_F8} MHz`],
-      num: [2, 3, 4, 6, 7, 8, 9, 10], rows: timing }),
-    note: `The 2-D processor takes one pixel per clock and, after the first ${IMP.latency_2d} clocks, returns one coefficient per clock, so a frame of P padded pixels occupies P clocks. The clock frequency of this repository's RTL is pending (FPGA section); ${PAPER_F8} MHz is the paper's figure for its own 8-point design, whose throughput column reads ${EV.paper.table3.Proposed[4]} Msps. The 16 × 16 columns show the padding only: this repository has no cycle model or RTL of the 16-point processor.` }));
+    note: 'Larger blocks of a larger frame hold smoother content, so their AC coefficients are small and the error of the constants, which grows with them, falls: PSNR rises from QCIF to 1080p for every block size at W = 16. At W = 8 and W = 12 the rounding of the larger blocks dominates.' }));
+  /* frame timing at the clocks */
+  const clk = (n) => (n === 8 ? [LAD.paper_clock_mhz['8-point (Table 3)'], false] : n === 16 ? [LAD.paper_clock_mhz['16-point (Table 4)'], false] : [LAD.projected_clock_mhz[String(n)], true]);
+  const trows = RS.map((z) => {
+    const cells = [z, h('span', { class: 'nowrap', text: `${ladRow(SRC[0], z, 8, 12).shape[1]} × ${ladRow(SRC[0], z, 8, 12).shape[0]}` })];
+    for (const n of SIZES) {
+      const r = ladRow(SRC[0], z, n, 12), [f, isProj] = clk(n), fps = (f * 1e6) / r.clocks_per_frame;
+      cells.push(isProj ? proj(fx(fps, 1)) : fx(fps, 1));
+    }
+    return cells;
+  });
+  host.append(card({ title: '2-D frame rate at one pixel per clock (frames/s)', sub: 'clock counts of every padded frame from the cycle models; 8 × 8 at the paper\'s 8-point clock, 16 × 16 at its 16-point clock (Tables 3 and 4, quoted), 32 × 32 … 128 × 128 at the projected clocks (red: projected, not measured)',
+    fig: null, extra: tableEl({ head: ['Size', 'Pixels', ...SIZES.map((n) => `${n} × ${n}`)], num: [2, 3, 4, 5, 6], rows: trows }),
+    note: `Clocks used: ${SIZES.map((n) => { const [f, isProj] = clk(n); return `${n}: ${fx(f, 1)} MHz${isProj ? ' (projected)' : ''}`; }).join(', ')}.` }));
 
   /* zonal compression */
-  const cr = CMP.rows, KS = [...new Set(cr.map((r) => r.keep))];
-  const worst = Math.max(...cr.map((q) => Math.abs(q.psnr_hw - q.psnr_float)));
+  const cr = CMP.rows, RAT = ['64:1', '16:1', '4:1'];
   const crow = [];
   for (const im of [...new Set(cr.map((r) => r.image))]) {
-    for (const n of [8, 16]) {
-      const rs = KS.map((k) => cr.find((r) => r.image === im && r.n === n && r.keep === k));
-      crow.push({ cells: [nice(im), `${n * n}:k`, ...rs.map((r) => h('span', {}, fx(r.psnr_hw, 2), h('span', { class: 'muted small', text: ` (${dif(r.psnr_hw - r.psnr_float, 3)})` }))),
-                          ...rs.map((r) => fx(r.ssim_hw, 3))],
-                  hl: rs.some((r) => Math.abs(r.psnr_hw - r.psnr_float) === worst) });
+    for (const n of SIZES) {
+      const rs = RAT.map((k) => cr.find((r) => r.image === im && r.n === n && r.ratio === k));
+      crow.push([nice(im), `${n} × ${n}`, ...rs.map((r) => fx(r.psnr_float, 2)),
+        ...rs.map((r) => h('span', {}, fx(r.psnr_w12, 2), h('span', { class: 'muted small', text: ` (${dif(r.psnr_w12 - r.psnr_float, 2)})` }))),
+        ...rs.map((r) => h('span', {}, fx(r.psnr_w16, 2), h('span', { class: 'muted small', text: ` (${dif(r.psnr_w16 - r.psnr_float, 2)})` })))]);
     }
   }
-  host.append(card({ title: `Zonal compression from the processor's coefficients (W = ${CMP.w}, ${MODE_NAME[CMP.mode]})`, sub: 'the k lowest-frequency coefficients of each block in zig-zag order are kept, the rest set to zero; 64:k for 8 × 8 blocks, 256:k for 16 × 16',
-    fig: null, extra: tableEl({ head: ['Photograph', 'Ratio', ...KS.map((k) => `PSNR, k = ${k} (dB)`), ...KS.map((k) => `SSIM, k = ${k}`)], num: [2, 3, 4, 5, 6, 7, 8, 9], rows: crow }),
-    note: `In brackets: processor minus double precision, in dB. The highlighted row holds the largest difference (${fx(worst, 3)} dB); at every ratio shown the compression error is far larger than the processor's own rounding error.` }));
+  host.append(card({ title: 'Zonal compression from the processor\'s coefficients (paper\'s constants)', sub: 'the lowest-frequency coefficients of each block in zig-zag order are kept (1/64, 1/16 or 1/4 of them), the rest set to zero; PSNR in dB',
+    fig: null, extra: h('details', {}, h('summary', { text: `${crow.length} rows: four photographs, five block sizes` }),
+      tableEl({ head: ['Photograph', 'Blocks', ...RAT.map((k) => `double, ${k}`), ...RAT.map((k) => `W = 12, ${k}`), ...RAT.map((k) => `W = 16, ${k}`)], num: [2, 3, 4, 5, 6, 7, 8, 9, 10], rows: crow }, 'compact')),
+    note: 'In brackets: processor minus double precision. With 8 × 8 blocks W = 12 is enough at every ratio; the larger blocks lose more at 4:1, where the kept coefficients reach the processor\'s rounding level, and need W = 16.' }));
 }
 
 /* ---- pipeline ---------------------------------------------------------------------------- */
@@ -836,26 +859,64 @@ function renderPipeline() {
         rows: [...ad.paper.map((r, i) => [r.stage, r.unit, r.adders, ad.fine[i].adders, h('span', { class: 'small', text: r.note || ad.fine[i].note })]),
                { cells: [h('b', { text: 'total' }), '', h('b', { text: String(ad.paper.reduce((a, r) => a + r.adders, 0)) }), h('b', { text: String(ad.fine.reduce((a, r) => a + r.adders, 0)) }), ''], hl: true }] }, 'compact') }));
   /* switching activity */
-  const tg = { w: 12, mode: 'paper' };
-  const TG = IMP.toggles;
-  const inputs = [...new Set(TG.rows.map((r) => r.input))];
+  const tg = { w: 8, mode: 'paper' };
+  const SW = EV.switching;
+  const inputs = [...new Set(SW.rows.map((r) => r.input))];
+  const swRow = (inp, n) => SW.rows.find((q) => q.input === inp && q.n === n && q.w === tg.w && q.mode === tg.mode);
   const tfig = figure(groupedBars({
-    cats: ['stage 1', 'stage 2', 'stage 3', 'stage 4'], height: 280, yTitle: 'bit toggles per clock',
-    get y() { const mx = Math.max(...TG.rows.map((r) => Math.max(...Object.values(r.per_stage)))); return { min: 0, max: Math.ceil(mx / 20) * 20, fmt: String }; },
+    cats: SIZES.map((n) => `${n} points`), height: 280, yTitle: 'bits switched per clock',
+    get y() { const mx = Math.max(...SW.rows.map((r) => r.reg + r.srl + r.ram)); return { min: 0, max: Math.ceil(mx / 50) * 50, fmt: String }; },
     get series() {
-      return inputs.map((inp, i) => {
-        const r = TG.rows.find((q) => q.input === inp && q.w === tg.w && q.mode === tg.mode);
-        return { name: `${inp}: ${fx(r.total, 1)} in all`, cls: `c${i + 1}`, values: [1, 2, 3, 4].map((s) => r.per_stage[String(s)]) };
-      });
+      return inputs.map((inp, i) => ({ name: inp, cls: `c${i + 1}`, values: SIZES.map((n) => { const r = swRow(inp, n); return r.reg + r.srl + r.ram; }) }));
     },
     valFmt: (v) => fx(v, 1),
   }));
-  host.append(card({ title: 'Switching activity of the registers', sub: `cycle-accurate model, ${int(TG.samples)} samples, Hamming distance between the values of every register on consecutive clocks`,
+  host.append(card({ title: 'Switching activity of the 8- to 128-point processors', sub: `cycle models, ${int(SW.samples)} samples: Hamming distance between the values of every register, delay line and memory word on consecutive clocks; a leaf switches only on the clocks it is enabled`,
     legend: inputs.map((inp, i) => legendKey(String(i + 1), inp, 'box')), fig: tfig,
-    extra: h('div', { class: 'ctl' },
+    extra: h('div', {}, h('div', { class: 'ctl' },
       seg('W', [8, 12, 16].map((w) => [w, String(w)]), tg.w, (v) => { tg.w = v; tfig.render(); }),
       seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), tg.mode, (v) => { tg.mode = v; tfig.render(); })),
-    note: 'Toggle counts are a proxy for the dynamic power of the registers, not a power measurement. Photograph rows are correlated from sample to sample, so their words change fewer bits than random samples do; stage 4, with its delay lines and the wide registers of the rotation unit, holds most of the switching.' }));
+      h('details', {}, h('summary', { text: 'By part: the 16-point part and the units the larger processors add' }),
+        tableEl({ head: ['Input', 'Points', 'Constants', 'W', 'registers', 'delay lines', 'memories', '16-point part', 'added units'], num: [1, 3, 4, 5, 6, 7, 8],
+          rows: SW.rows.map((r) => [r.input, r.n, MODE_NAME[r.mode], r.w, fx(r.reg, 1), fx(r.srl, 1), fx(r.ram, 1), fx(r.p16, 1), fx(r.new, 1)]) }, 'compact'))),
+    note: 'Toggle counts are an input of the power projection, not a power measurement. Inside the larger processors the 16-point part is enabled on 16 of every M clocks, so its share falls with M while the DCT-IV units, enabled on half, a quarter … of the clocks, take over.' }));
+}
+
+/* ---- architecture of the 16- to 128-point processors ---------------------------------------- */
+function renderArchitecture() {
+  const host = $('architecture-body');
+  const TM = (n, m) => EV.timing.find((r) => r.n === n && r.mode === m);
+  const RC = (n) => EV.rotation_counts.find((r) => r.n === n);
+  host.append(card({ title: 'The processors', sub: 'M-point processor = stage 1 (a memory of M/2 words) + the M/2-point processor on the halved sums + a DCT-IV unit of M/2 points on the differences; one sample in and one coefficient out per clock, in natural order', fig: null,
+    extra: tableEl({ head: ['Points', 'Latency, paper\'s constants (clocks)', 'Latency, fine constants', 'Output memory (frames)', 'Words rotated per frame', 'Micro-rotation pipelines', 'Rotation units'], num: [0, 1, 2, 3, 4, 5],
+      rows: [16, 32, 64, 128].map((n) => [n, TM(n, 'paper').latency, TM(n, 'fine').latency, `${TM(n, 'paper').banks} / ${TM(n, 'fine').banks}`, RC(n).general_rotations, RC(n).micro_pipelines,
+        h('span', { class: 'small', text: RC(n).units.join(', ') })]) }),
+    note: 'Latency: enabled clocks from x0 to X0 (cycle model; the RTL reproduces it). The 16-point figure is that of this repository\'s streaming 16-point processor, whose arithmetic is the paper\'s 16-point graph bit for bit; the paper reports 89 clocks for its own 16-point design. Words rotated: complex words that pass a Gaussian-integer unit or the micro-rotations of a table unit, including the angle-0 entries of units A, which apply their gain √2; the other twiddles are sign changes, swaps and the √2/2 pair unit.' }));
+  const t128 = TM(128, 'paper');
+  const NAME = { dct8: '8-point core (the paper\'s pipeline, reversed frame)', dct4_8: 'DCT-IV of 8 (the paper\'s O1–O4 unit)', dct4_16: 'DCT-IV of 16', dct4_32: 'DCT-IV of 32', dct4_64: 'DCT-IV of 64' };
+  host.append(card({ title: 'Leaves of the 128-point processor', sub: 'every clock enables exactly one leaf: a child\'s enable is its parent\'s enable and the part (s or d) its parent\'s stage 1 sends on that clock', fig: null,
+    extra: tableEl({ head: ['Leaf', 'Enabled on', 'Latency (its clocks)', 'First output word (its clocks)', 'Output index'], num: [2, 3],
+      rows: Object.entries(t128.leaves).map(([k, l]) => [NAME[k] || k, `${l.frame} of every 128 clocks`, l.latency, l.start, `${l.base} + ${l.stride} k`]) }),
+    note: `The output memory holds ${t128.banks} frames of 128 words: the leaves write their coefficients at their own times (spread ${t128.spread} clocks), the read port starts at clock ${t128.R0} of frame 0 and reads in natural order.` }));
+  const RSC = EV.range_scan.rows;
+  host.append(card({ title: 'Word ranges: no word leaves its register', sub: 'every node driven to its extremes by the sign pattern of its exact linear coefficients, plus random and random extreme frames', fig: null,
+    extra: tableEl({ head: ['Points', 'Constants', 'W', 'Frames', 'Words probed', 'Fullest word (of the range)', 'Where', 'Overflow'], num: [0, 2, 3, 4, 5],
+      rows: RSC.map((r) => [r.n, MODE_NAME[r.mode], r.w, int(r.inputs), int(r.words), fx(r.max_fill, 4), code(r.max_node), status(r.overflow ? 'fail' : 'pass', r.overflow ? 'overflow' : 'none')]) }, 'compact'),
+    note: 'The fullest words are the stage-1 differences, whose range is the input range itself; the units are designed for |A| ≤ 0.652 and |B| ≤ 0.93 of full scale (MAG_A, MAG_B) and stay below.' }));
+  const tb = h('div');
+  const paintTables = () => {
+    tb.replaceChildren(tableEl({ head: ['Unit', 'DCT-IV', 'Constants', 'Entries', 'Rotations', 'n', 'Guard bits G', 'U', 'D', 'Gain error', 'Largest angle error (rad)', 'ROM bits', 'Page'], num: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      rows: EV.table_units.map((u) => {
+        const t = LIVE.consts && LIVE.consts.tables.find((x) => x.mode === u.mode && x.N === u.dct4);
+        const r = t && t.rows.find((x) => x.unit === u.unit);
+        return [u.unit, u.dct4, MODE_NAME[u.mode], u.entries, u.rotations, u.n, u.G, fx(u.U, 6), fx(u.D, 7), scim(u.gain_err), scim(u.max_angle_err), int(u.rom_bits),
+          r ? status(r.ok ? 'pass' : 'fail', r.ok ? 'recomputed' : 'differs') : h('span', { class: 'st run', text: '…' })];
+      }) }, 'compact'));
+  };
+  paintTables();
+  host.append(card({ title: 'Table rotation units', sub: 'a table unit multiplies the k-th complex sample of its period by an entry: x j^q, scale-up U, n micro-rotations by 2^-s ± j (directions from a ROM, found by exhaustive search over the 2^n sequences), scale-down D, round half to even', fig: null, extra: tb,
+    note: '"Page": the page recomputes the target angle of every entry from its position in the stream (πm/N and 5πm/N for unit A, 2πm/L for the FFT twiddles, π(4l + 1)/(4N) for unit P), the realised angle from the directions and the gain from U, D and the shifts, and compares the largest error with the build record.' }));
+  return paintTables;
 }
 
 /* ---- constants --------------------------------------------------------------------------- */
@@ -912,24 +973,64 @@ function renderConstants() {
 /* ---- FPGA -------------------------------------------------------------------------------- */
 function renderHardware() {
   const host = $('hardware-body');
-  const cols = ['DSP', 'LUT', 'FF', 'Latency (clocks)', 'Throughput (Msps)', 'Clock (MHz)', 'Power (mW)', 'PDP'];
-  const pend = (t) => h('span', { class: 'pending-ink', text: t || 'pending' });
-  const tab = (key, n) => {
-    const T = EV.paper[key];
-    const rows = Object.entries(T).map(([m, v]) => ({ cells: [m === 'Proposed' ? 'Proposed (paper)' : m, ...v.map((x) => (Number.isInteger(x) ? int(x) : fx(x, 0)))], hl: m === 'Proposed' }));
-    if (n === 8) {
-      rows.push({ cells: [h('span', {}, 'This repository\'s RTL ', chip(FPGA ? 'measured' : 'pending')),
-        ...(FPGA ? [FPGA.dsp, FPGA.lut, FPGA.ff] : [pend(), pend(), pend()]), h('span', {}, `${IMP.latency} (1-D)`, h('br'), `${IMP.latency_2d} (2-D)`),
-        FPGA ? fx(FPGA.fmax_mhz, 0) : pend(), FPGA ? fx(FPGA.fmax_mhz, 0) : pend(), FPGA ? FPGA.power_mw : pend(), FPGA ? '' : pend()] });
-    } else {
-      rows.push({ cells: [h('span', { class: 'muted', text: 'This repository: no 16-point RTL (functional models and HLS only)' }), '', '', '', '', '', '', '', ''] });
-    }
-    return tableEl({ head: ['Design', ...cols], num: [1, 2, 3, 4, 5, 6, 7, 8], rows });
+  const F = EV.fpga, P = F.paper, A = F.assumptions;
+  if (FPGA) {
+    host.append(card({ title: `Measured with ${FPGA.tool}: ${FPGA.config}`, sub: `${FPGA.device}; read from the reports of scripts/vivado_synth.tcl (artifact/data/fpga_measured.json)`, fig: null,
+      extra: tableEl({ head: ['WL', 'LUT', 'FF', 'DSP', 'Clock (MHz)', 'Power (mW)'], num: [0, 1, 2, 3, 4, 5],
+        rows: [[FPGA.wl, int(FPGA.lut), int(FPGA.ff), FPGA.dsp, fx(FPGA.fmax_mhz, 1), fx(FPGA.power_mw, 1)]] }) }));
+  }
+  host.append(card({ title: `Measured by the paper (quoted): ${EV.paper.device}, WL = ${EV.paper.wl_tables_3_4}, ${EV.paper.tool}`, sub: 'Tables 3 and 4 of the paper; the anchors of every projection below', fig: null,
+    extra: tableEl({ head: ['Design', 'LUT', 'FF', 'DSP', 'Clock (MHz)', 'Throughput (Msps)', 'Power (mW)', 'Latency (clocks)', 'PDP (mW × clocks)'], num: [1, 2, 3, 4, 5, 6, 7, 8],
+      rows: [['8-point (Table 3)', P['8']], ['16-point (Table 4)', P['16']]].map(([n, r]) => [n, int(r.lut), int(r.ff), r.dsp, r.mhz, r.msps, r.mw, r.latency, int(r.pdp)]) }) }));
+  const st = { w: 8, mode: 'paper' };
+  const box = h('div');
+  const paint = () => {
+    const rows = FROWS.filter((r) => r.mode === st.mode && r.w === st.w);
+    box.replaceChildren(tableEl({ head: ['Points', 'LUT', 'FF', 'RAMB18', 'DSP', 'Clock (MHz)', 'Power (mW)', 'Latency (clocks)', 'Latency (ns)', 'PDP (mW × clocks)', 'Energy per sample (nJ)', 'Energy per transform (nJ)', 'LUT of the device'], num: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      rows: rows.map((r) => [r.M, projR(r.lut, r.low.lut, r.high.lut, 0), projR(r.ff, r.low.ff, r.high.ff, 0), proj(fx(r.bram18, 0)), proj('0'),
+        projR(r.mhz, r.low.mhz, r.high.mhz, 1), projR(r.mw, r.low.mw, r.high.mw, 1), r.latency, projR(r.latency_ns, r.low.latency_ns, r.high.latency_ns, 0),
+        projR(r.pdp, r.low.pdp, r.high.pdp, 0), projR(r.nj_per_sample, r.low.nj_per_sample, r.high.nj_per_sample, 3),
+        projR(r.nj_per_transform, r.low.nj_per_transform, r.high.nj_per_transform, 1), proj(`${fx(r.lut_pct, 1)} %`)]) }, 'compact'));
   };
-  host.append(card({ title: `8-point DCT on the ${EV.paper.device}, WL = ${EV.paper.wl_tables_3_4}`, sub: `Table 3 of the paper (quoted, ${EV.paper.tool}); bracketed rows are the paper's references`, fig: null, extra: tab('table3', 8) }),
-    card({ title: '16-point DCT', sub: 'Table 4 of the paper (quoted)', fig: null, extra: tab('table4', 16),
-      note: FPGA ? 'The last row of the 8-point table is read from the Vivado reports of this repository\'s RTL.'
-        : `Pending: the repository's RTL has not been synthesised for these figures. scripts/vivado_synth.tcl runs synthesis, place and route and writes the utilisation, timing and power reports; filling artifact/data/fpga_measured.json (template: fpga_measured.template.json) and rebuilding turns the red cells into measured values. The RTL takes one sample per clock, so its throughput in Msps equals its clock in MHz. Its latency of ${IMP.latency} clocks is that of this repository's schedule (cycle model and RTL test bench); the paper reports ${EV.paper.table3.Proposed[3]} clocks for its implementation.` }));
+  paint();
+  host.append(card({ title: 'Projected for the 32-, 64- and 128-point processors (not measured)', sub: `same device and tool flow as the paper; red: projected, nominal value [lowest – highest over every combination of the assumption ranges]; the latency in clocks is cycle-exact (cycle model and RTL)`, fig: null,
+    extra: h('div', {}, h('div', { class: 'ctl' },
+      seg('W', [8, 12, 16].map((w) => [w, String(w)]), st.w, (v) => { st.w = v; paint(); }),
+      seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), st.mode, (v) => { st.mode = v; paint(); })), box),
+    note: 'Resources: the paper\'s 16-point design (468 LUT, 621 FF at WL = 8, scaled with W like this repository\'s 16-point RTL) plus the units the larger processors add, counted primitive by primitive from the generated RTL (±15 % for the mapping). Clock: the 16-point critical path (198 MHz) plus routing growth of τ per doubling of the LUT count, plus 0.114 ns per four bits of W on three carry chains. Power: static + the 16-point part (its measured dynamic power, clock share every clock, switching share on its 16 of M clocks) + the added units (energy per cell clock and per switched bit taken from the paper\'s 8-point processor). Energy per sample = P / f; PDP = P × latency in clocks, the paper\'s definition.' }));
+  const sa = { w: 8, mode: 'paper' }, boxA = h('div'), luts = (r) => r.lut + r.lut_ram;
+  const paintA = () => {
+    const at = (n) => EV.area.rows.find((r) => r.n === n && r.mode === sa.mode && r.w === sa.w);
+    boxA.replaceChildren(tableEl({ head: ['Points', 'LUT', 'of these as memory', 'FF', 'CARRY4', 'DSP', 'Block RAM', 'LUTs beyond 16 points', 'the same, projected', 'Netlist simulation'], num: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      rows: SIZES.map((n) => {
+        const r = at(n), q = FROWS.find((f) => f.M === n && f.mode === sa.mode && f.w === sa.w);
+        return [n, int(luts(r)), r.lut_ram, int(r.ff), int(r.carry4), r.dsp, r.bram, q ? int(luts(r) - luts(at(16))) : '–',
+          q ? projR(q.lut_new, q.low.lut - q.lut_16part, q.high.lut - q.lut_16part, 0) : '–', status(r.netlist_simulation ? 'pass' : 'fail', r.netlist_simulation ? 'pass' : 'differs')];
+      }) }, 'compact'));
+  };
+  paintA();
+  host.append(card({ title: `The RTL of this repository in FPGA cells (${EV.area.tool})`, sub: 'synthesised for Xilinx 7-series, the FPGA family of the paper, before placement; delay lines in flip-flops; not projected', fig: null,
+    extra: h('div', {}, h('div', { class: 'ctl' },
+      seg('W', [8, 12, 16].map((w) => [w, String(w)]), sa.w, (v) => { sa.w = v; paintA(); }),
+      seg('Constants', MODES.map((m) => [m, MODE_NAME[m]]), sa.mode, (v) => { sa.mode = v; paintA(); })), boxA),
+    note: 'The 16-point processor written here is larger than the design that the paper placed (468 LUT), and the projection starts from the paper\'s design, so its totals lie below those of this RTL. The LUTs beyond the 16-point processor can be compared. In the simulation every netlist returned every word of the models on its clock.' }));
+  host.append(card({ title: 'Power, part by part (WL = 8, paper\'s constants, nominal assumptions)', fig: null,
+    extra: tableEl({ head: ['Points', 'Static (mW)', '16-point part (mW)', 'Added units (mW)', 'Total (mW)', 'Clock share γ of the 16-point part'], num: [0, 1, 2, 3, 4, 5],
+      rows: F.power_parts.filter((r) => r.mode === 'paper').map((r) => [r.M, proj(fx(r.static, 1)), proj(fx(r.p16part, 1)), proj(fx(r.new, 1)), proj(fx(r.total, 1)), fx(r.gamma, 3)]) }) }),
+    card({ title: 'Sensitivity of the 128-point projection (WL = 8)', sub: 'one assumption at a time, the others at their nominal values', fig: null,
+      extra: tableEl({ head: ['Assumption', 'Value', 'Clock (MHz)', 'Power (mW)', 'Change of clock', 'Change of power'], num: [2, 3, 4, 5],
+        rows: F.sensitivity.map((r) => [r.parameter, String(r.value), proj(fx(r.mhz, 1)), proj(fx(r.mw, 1)), sign(r.d_mhz, 1), sign(r.d_mw, 1)]) }) }),
+    card({ title: 'Assumptions and how the anchors agree', fig: null,
+      extra: h('dl', { class: 'kv' },
+        h('dt', { text: 'Nominal' }), h('dd', { text: `routing τ = ${A.tau_ns} ns per doubling of the LUTs; static power ${A.p_static_mw} mW; energy of a switched bit = ${A.ratio_tog} cell clocks; activity from ${A.data} rows; energy per unit from the paper's ${A.anchor}-point processor` }),
+        h('dt', { text: 'Ranges' }), h('dd', { text: Object.entries(F.ranges).map(([k, v]) => `${k}: ${v.join(' … ')}`).join('; ') }),
+        h('dt', { text: 'Energy per unit' }), h('dd', { text: `${fx(F.validation.fJ_per_unit_8, 1)} fJ from the 8-point processor, ${fx(F.validation.fJ_per_unit_16, 1)} fJ from the 16-point one (ratio ${fx(F.validation.ratio_16_to_8, 2)}); the 16-point power predicted from the 8-point anchor is ${fx(F.validation.p16_from_8_mw, 1)} mW against ${F.validation.p16_measured_mw} mW measured, which is why the 16-point part keeps its measured power and the 16-point anchor sets the upper end of the power range` })),
+      note: 'None of these figures is a measurement. scripts/vivado_synth.tcl synthesises, places and routes the generated RTL on the paper\'s device; artifact/data/fpga_measured.template.json shows the fields that would replace the projection once measured.' }));
+  const BD = EV.breakdown['128_paper_w8'];
+  host.append(card({ title: 'Where the LUTs and flip-flops of the 128-point processor go (WL = 8)', sub: 'this repository\'s inventory of the generated RTL, unit by unit (counted, before any synthesis optimisation)', fig: null,
+    extra: h('details', {}, h('summary', { text: `${BD.length} units` }), tableEl({ head: ['Unit', 'Part', 'LUT (logic)', 'LUT (memory)', 'FF', 'Adders'], num: [2, 3, 4, 5],
+      rows: BD.map((r) => [r.unit, r.part === 'p16' ? '16-point part' : 'added', fx(r.lut, 0), fx(r.lut_mem, 0), fx(r.ff, 0), r.adders]) }, 'compact')),
+    note: 'The projection takes the 16-point part at the paper\'s measured 468 LUT and 621 FF instead of this inventory (which counts it at 1,635 LUT); the added units are counted as listed.' }));
 }
 
 /* ---- reproduce --------------------------------------------------------------------------- */
@@ -939,13 +1040,18 @@ function renderReproduce() {
     ['bash scripts/smoke_test.sh', 'a two-minute end-to-end check: unit tests, generated files, vectors, RTL and HLS where the tools are installed'],
     ['pip install -e "python[test,figures]"', 'install the package with the test and figure dependencies'],
     ['pytest -q python/tests', 'unit tests: rounding, flow graphs, rotation units, ranges, cycle models, generated files up to date'],
-    ['python3 scripts/run_rtl.py', 'every streamed vector set through the Verilog test benches (Icarus Verilog)'],
+    ['python3 scripts/run_rtl_vsim.py', 'every vector set through the RTL in the repository\'s cycle-based Verilog simulator (no tools needed)'],
+    ['python3 scripts/run_rtl.py', 'every vector set through the Verilog test benches (Icarus Verilog)'],
+    ['python3 scripts/run_rtl.py --sweep', 'the Verilog of every length and constant set at every word length from 8 to 16 bits'],
+    ['python3 scripts/yosys_synth.py', 'LUTs and flip-flops of every processor (Yosys), and a simulation of every netlist'],
+    ['python3 -m pdct info', 'constants, table units, rotation counts, timing and 1-D accuracy of every size'],
+    ['python3 -m pdct project', 'the projected FPGA figures with their ranges (not measured)'],
     ['python3 scripts/run_hls_csim.py', 'the HLS kernels in C simulation against the same vectors'],
     ['octave --eval "addpath(\'matlab\'); run_tests"', 'the MATLAB model against the same vectors (MATLAB or Octave)'],
     ['python3 scripts/make_figures.py', 'the figures of the README, from the models'],
     ['python3 scripts/make_artifact.py --check', 'recompute every number of this page and compare with the committed data and page'],
     ['node artifact/tests/selfcheck.js', 'the page model and SHA-256 against the vectors, without a browser'],
-    ['vivado -mode batch -source scripts/vivado_synth.tcl', 'FPGA resources, timing and power (needs Vivado)'],
+    ['vivado -mode batch -source scripts/vivado_synth.tcl -tclargs pdct128_paper', 'FPGA resources, timing and power of a processor (needs Vivado)'],
   ];
   const digestRows = [], live = [];
   for (const n of VSETS) {
@@ -994,12 +1100,14 @@ function setupTheme() {
 
 async function init() {
   setupTheme();
+  Model.usePlans(EV.plans);
   const heroUpdate = renderHero();
   const paintClaims = renderClaims();
   const verify = renderVerify();
   renderAccuracy();
   renderPhotos();
   renderPipeline();
+  const archUpdate = renderArchitecture();
   const constUpdate = renderConstants();
   renderHardware();
   const reproUpdate = renderReproduce();
@@ -1009,7 +1117,7 @@ async function init() {
   const run = async () => {
     verify.prog.textContent = 'running …';
     await runLive((s) => { verify.prog.textContent = `${s} …`; });
-    heroUpdate(); paintClaims(); verify.fill(); constUpdate(); reproUpdate();
+    heroUpdate(); paintClaims(); verify.fill(); constUpdate(); archUpdate(); reproUpdate();
   };
   verify.btn.addEventListener('click', run);
   await run();

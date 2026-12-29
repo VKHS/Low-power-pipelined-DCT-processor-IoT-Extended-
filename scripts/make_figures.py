@@ -67,16 +67,10 @@ def _d16(path):
     diagrams.dct16(path, evidence())
 
 
-@register("accuracy", "accuracy.png")
-def _acc(path):
+@register("accuracy8", "accuracy_8_16.png")
+def _acc8(path):
     from figs import charts
     charts.accuracy(path, evidence())
-
-
-@register("photos", "photographs.png")
-def _photos(path):
-    from figs import charts
-    charts.photographs(path, evidence())
 
 
 @register("errors", "error_maps.png")
@@ -85,28 +79,107 @@ def _errors(path):
     charts.error_maps(path)
 
 
-@register("ladder", "resolution_ladder.png")
-def _ladder(path):
-    from figs import charts
-    charts.ladder(path, evidence())
+# ------------------------------------------------------------ 32-, 64- and 128-point processors
+@register("scalable", "scalable_architecture.png")
+def _scal(path):
+    from figs import extension
+    extension.architecture(path, evidence())
+
+
+@register("dct4", "dct4_units.png")
+def _dct4(path):
+    from figs import extension
+    extension.dct4_unit(path, evidence())
+
+
+@register("trot", "table_rotation_unit.png")
+def _trot(path):
+    from figs import extension
+    extension.table_unit(path, evidence())
+
+
+@register("fold", "stage1_memory.png")
+def _fold(path):
+    from figs import extension
+    extension.fold_memory(path, evidence())
+
+
+@register("accuracy", "accuracy.png")
+def _acc(path):
+    from figs import extension
+    extension.accuracy(path, evidence())
+
+
+@register("photos", "photographs.png")
+def _photos(path):
+    from figs import extension
+    extension.photographs(path, evidence())
 
 
 @register("compression", "zonal_compression.png")
 def _comp(path):
-    from figs import charts
-    charts.compression(path, evidence())
+    from figs import extension
+    extension.compression(path, evidence())
 
 
-@register("activity", "switching_activity.png")
-def _activity(path):
-    from figs import charts
-    charts.activity(path, evidence())
+@register("ladder", "resolution_ladder.png")
+def _ladder(path):
+    from figs import extension
+    extension.ladder(path, evidence())
+
+
+@register("switching", "switching_activity.png")
+def _switch(path):
+    from figs import extension
+    extension.switching(path, evidence())
+
+
+@register("resources", "resource_breakdown.png")
+def _res(path):
+    from figs import extension
+    extension.resources(path, evidence())
+
+
+@register("projection", "fpga_projection.png")
+def _proj(path):
+    from figs import extension
+    extension.projection(path, evidence())
+
+
+@register("onnx8", "onnx_graph_dct8.png")
+def _onnx8(path):
+    from figs import modelfiles
+    modelfiles.onnx_graph(path)
+
+
+@register("onnxfunctions", "onnx_functions.png")
+def _onnxfunctions(path):
+    from figs import modelfiles
+    modelfiles.onnx_functions(path)
+
+
+@register("onnxscopes", "onnx_scopes.png")
+def _onnxscopes(path):
+    from figs import modelfiles
+    modelfiles.onnx_scopes(path)
+
+
+@register("modelfiles", "model_files.png")
+def _modelfiles(path):
+    from figs import modelfiles
+    modelfiles.model_files(path)
+
+
+@register("effective", "effective_transform.png")
+def _effective(path):
+    from figs import modelfiles
+    modelfiles.effective(path)
 
 
 @register("verification", "verification_flow.png")
 def _ver(path):
-    from figs import diagrams
-    diagrams.verification(path, evidence())
+    from figs import extension
+    extension.verification(path, evidence())
 
 
 def main(argv) -> int:

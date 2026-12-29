@@ -184,8 +184,8 @@ const Model = (() => {
     });
     return X;
   }
-  function dct16(x, w, c) {
-    const v = x.map((z) => align(z, w - 9));
+  /* the 16-point processor on internal words (no input alignment): the even half of the larger ones */
+  function dct16v(v, c) {
     const s = [], d = [];
     for (let n = 0; n < 8; n++) { s.push(v[n] + v[15 - n]); d.push(v[n] - v[15 - n]); }
     const xe = graph8(s.map((z) => R.vn(z)), c);
@@ -205,6 +205,144 @@ const Model = (() => {
     y[13] = pr2 + qr2; y[3] = pi2 + qi2; y[5] = ss2(dr2 + di2, c); y[11] = ss2(di2 - dr2, c);
     return y;
   }
+  const dct16 = (x, w, c) => dct16v(x.map((z) => align(z, w - 9)), c);
+
+  /* ---------------------------------------------------------------- 32- to 128-point processors
+     Stage 1 folds x into s = x(n) + x(M-1-n) (halved, to the M/2-point processor) and
+     d = x(n) - x(M-1-n) (to the DCT-IV unit of M/2 points).  A DCT-IV unit of N points:
+     c_m = d(2m) - j d(N-1-2m); stage A (c/4 and the pi/4 butterfly); table unit A; two N/4-point
+     FFTs (butterflies (a +- b)/2, twiddles x 1 / x j, the W8 pair unit, or a table unit);
+     table unit P; Y(2l) = Re, Y(N-1-2l) = Im.  A table unit: x j^q, scale-up U, n micro-rotations
+     P -+ rnd(Q >> s), Q +- rnd(P >> s), scale-down D, round half to even.  The tables (directions,
+     quadrants, scale terms, FFT stages) come from the build record (EV.plans); the arithmetic is
+     written here from the README. */
+  let PLANS = {};
+  let FX = {};                                 // faults of the replay: {plan, fftTrunc, microTrunc}
+  function usePlans(list) {
+    PLANS = {};
+    for (const p of list) PLANS[`${p.mode}${p.N}`] = p;
+  }
+  const rnd = (z, s) => (s === 0 ? z : Math.floor((z + P2(s - 1)) / P2(s)));
+  function trot(x, y, e, u) {
+    const kind = e[0], quad = e[2], sig = e[3];
+    if (kind === 'pass') return [x, y];
+    if (kind === 'j') return [-y, x];
+    if (quad === 1) [x, y] = [-y, x];
+    else if (quad === 2) [x, y] = [-x, -y];
+    let P = terms(x, u.U, u.G), Q = terms(y, u.U, u.G);
+    const r = FX.microTrunc ? (z, s) => Math.floor(z / P2(s)) : rnd;
+    for (let i = 0; i < u.shifts.length; i++) {
+      const s = u.shifts[i];
+      if (sig[i] === '+') [P, Q] = [P - r(Q, s), Q + r(P, s)];
+      else [P, Q] = [P + r(Q, s), Q - r(P, s)];
+    }
+    return [R.rne(terms(P, u.D, u.E), u.G + u.E), R.rne(terms(Q, u.D, u.E), u.G + u.E)];
+  }
+  function pair(x, y, kind, c) {
+    if (kind === 'pass') return [x, y];
+    if (kind === 'j') return [-y, x];
+    if (kind === 'w8c') return [ss2(x + y, c), ss2(y - x, c)];
+    const re = ss2(x - y, c), im = ss2(x + y, c);
+    return kind === 'w8' ? [re, im] : [-im, re];          // w8: e^(j pi/4); jw8: e^(j 3pi/4)
+  }
+  function twiddle(z, st, pos, c) {
+    if (st.twiddle === 'none') return z;
+    if (st.twiddle === 'triv') return st.table[pos] === 'pass' ? z : [-z[1], z[0]];
+    if (st.twiddle === 'p4') return pair(z[0], z[1], st.table[pos], c);
+    return trot(z[0], z[1], st.unit.entries[pos], st.unit);
+  }
+  function fft(block, stages, c) {
+    const half = FX.fftTrunc ? (z) => Math.floor(z / 2) : (z) => R.vn(z);
+    let z = block.slice();
+    const Q = z.length;
+    for (const st of stages) {
+      const sp = st.span, L = 2 * sp, out = Array(Q);
+      for (let b0 = 0; b0 < Q; b0 += L) {
+        for (let i = 0; i < sp; i++) {
+          const a = z[b0 + i], b = z[b0 + i + sp];
+          out[b0 + i] = [half(a[0] + b[0]), half(a[1] + b[1])];
+          out[b0 + i + sp] = [half(a[0] - b[0]), half(a[1] - b[1])];
+        }
+      }
+      z = out.map((v, p) => twiddle(v, st, p % L, c));
+    }
+    return z;
+  }
+  function dct4(d, P, c) {
+    const N = P.N, Q = N / 4, cr = [], ci = [];
+    for (let m = 0; m < N / 2; m++) { cr.push(d[2 * m]); ci.push(-d[N - 1 - 2 * m]); }
+    const a0 = [], a1 = [];
+    for (let m = 0; m < Q; m++) {
+      const gr = R.vn(R.vn(cr[m])), gi = R.vn(R.vn(ci[m]));
+      const er = R.vn(cr[m + Q]), ei = R.vn(ci[m + Q]);
+      const hr = ss2(er - ei, c, 1), hi = ss2(er + ei, c, 1);
+      a0.push([gr + hr, gi + hi]);
+      a1.push([gr - hr, gi - hi]);
+    }
+    const b = a0.concat(a1).map((z, p) => trot(z[0], z[1], P.unit_a.entries[p], P.unit_a));
+    const f = fft(b.slice(0, Q), P.stages, c).concat(fft(b.slice(Q), P.stages, c));
+    const y = Array(N);
+    f.forEach((z, p) => {
+      const [re, im] = trot(z[0], z[1], P.unit_p.entries[p], P.unit_p);
+      const l = P.post_l[p];
+      y[2 * l] = re;
+      y[N - 1 - 2 * l] = im;
+    });
+    return y;
+  }
+  function plan(mode, N) {
+    const p = PLANS[`${mode}${N}`];
+    if (!p) throw new Error(`no DCT-IV tables for ${N} points (${mode})`);
+    if (!FX.plan) return p;
+    const q = JSON.parse(JSON.stringify(p));
+    FX.plan(q);
+    return q;
+  }
+  function dctv(v, M, c, mode) {
+    if (M === 16) return dct16v(v, c);
+    const N = M / 2, s = [], d = [];
+    for (let n = 0; n < N; n++) { s.push(v[n] + v[M - 1 - n]); d.push(v[n] - v[M - 1 - n]); }
+    const even = dctv(s.map((z) => R.vn(z)), N, c, mode), odd = dct4(d, plan(mode, N), c);
+    const out = Array(M);
+    for (let k = 0; k < N; k++) { out[2 * k] = even[k]; out[2 * k + 1] = odd[k]; }
+    return out;
+  }
+  const dctM = (x, M, w, c, mode) => dctv(x.map((z) => align(z, w - 9)), M, c, mode);
+
+  /* realised angle of every table entry against its target, recomputed from the stream position */
+  function bitrev(i, bits) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); return r; }
+  function realised(e, u) {
+    if (e[0] === 'pass') return 0;
+    if (e[0] === 'j') return Math.PI / 2;
+    let a = e[2] * Math.PI / 2;
+    for (let i = 0; i < u.shifts.length; i++) a += (e[3][i] === '+' ? 1 : -1) * Math.atan(P2(-u.shifts[i]));
+    return a;
+  }
+  function tableCheck(p) {
+    const N = p.N, Q = N / 4, qb = Math.round(Math.log2(Q)), rows = [];
+    const add = (u, target) => {
+      let worst = 0, ok = true;
+      u.entries.forEach((e, i) => {
+        const t = target(i), err = realised(e, u) - t;
+        if (Math.abs(e[1] - t) > 1e-6 * Math.max(1, Math.abs(t))) ok = false;  // recorded target (7 digits)
+        if (e[0] !== 'rot' && Math.abs(err) > 1e-12) ok = false;      // x 1 and x j exact
+        worst = Math.max(worst, Math.abs(err));
+      });
+      let K = 1;
+      for (const s of u.shifts) K *= Math.sqrt(1 + Math.pow(4, -s));
+      const gain = terms(1, u.U, 0) * K * terms(1, u.D, 0);
+      const need = u.name[0] === 'A' ? Math.SQRT2 : 1;           // unit A carries the sqrt(2) of the factorization
+      rows.push({ unit: u.name, entries: u.entries.length, worst, gainErr: gain / need - 1, ok });
+    };
+    add(p.unit_a, (i) => (i < Q ? Math.PI * i / N : 5 * Math.PI * (i - Q) / N));
+    for (const st of p.stages) {
+      if (st.twiddle !== 'trot') continue;
+      const L = 2 * st.span;
+      add(st.unit, (i) => (i >= st.span ? 2 * Math.PI * (i - st.span) / L : 0));
+    }
+    add(p.unit_p, (i) => { const l2 = Math.floor(i / Q), q = i % Q; return Math.PI * (4 * (2 * bitrev(q, qb) + l2) + 1) / (4 * N); });
+    return rows;
+  }
 
   /* ---------------------------------------------------------------- vector replay */
   const sext = (u, w) => (u >= P2(w - 1) ? u - P2(w) : u);
@@ -215,18 +353,45 @@ const Model = (() => {
      opts.over(c, mode) edits a copy of the constants, opts.tables replaces the phase tables,
      opts.round replaces rounding rules (vn, rho, rne), opts.ignoreEnable ties the clock enable high. */
   function replay(man, files, opts = {}) {
-    const saved = R;
+    const saved = R, savedFx = FX;
     R = opts.round ? { ...BASE, ...opts.round } : BASE;
-    try { return replay1(man, files, opts); } finally { R = saved; }
+    FX = { plan: opts.plan, fftTrunc: opts.fftTrunc, microTrunc: opts.microTrunc };
+    try { return replay1(man, files, opts); } finally { R = saved; FX = savedFx; }
+  }
+  const LONG = { dct16: 16, dct32: 32, dct64: 64, dct128: 128 };
+  /* 16- to 128-point sets: every frame of in.txt -> out.txt, and the streamed words: the enabled
+     input words of stim.hex grouped into frames -> expect.hex, with the first output after exactly
+     latency enabled clocks (the cycle-exact timing is checked by the RTL and the Python models) */
+  function replayLong(man, files, c) {
+    const M = LONG[man.kind], fn = (f) => (M === 16 ? dct16(f, man.w, c) : dctM(f, M, man.w, c, man.mode));
+    let bad = 0, words = 0;
+    if (files.in !== undefined && files.out !== undefined) {
+      const xin = nums(files.in), yref = nums(files.out);
+      xin.forEach((f, i) => { fn(f).forEach((v, k) => { if (v !== yref[i][k]) bad += 1; }); });
+    }
+    let first = null;
+    if (files.stim !== undefined) {
+      const stim = lines(files.stim).map((l) => parseInt(l, 16));
+      const exp = lines(files.expect).map((l) => sext(parseInt(l, 16), man.w));
+      const xs = [];
+      let en = 0;
+      stim.forEach((word, clk) => {
+        if (!((word >> 8) & 1)) return;
+        if (en === man.latency && first === null) first = clk;
+        en += 1;
+        xs.push(sext(word & 0xff, 8));
+      });
+      for (let f = 0; f * M < exp.length; f++) {
+        fn(xs.slice(f * M, (f + 1) * M)).forEach((v, k) => { if (v !== exp[f * M + k]) bad += 1; });
+        words += M;
+      }
+      if (exp.length !== man.frames * M) bad += 1;
+    }
+    return { ok: bad === 0 && first === man.first_out_clock, words, mismatches: bad, first, expectedFirst: man.first_out_clock };
   }
   function replay1(man, files, opts) {
     const c = constants(man.mode, opts.over);
-    if (man.kind === 'dct16') {
-      const xin = nums(files.in), yref = nums(files.out);
-      let bad = 0;
-      xin.forEach((f, i) => { const y = dct16(f, man.w, c); y.forEach((v, k) => { if (v !== yref[i][k]) bad += 1; }); });
-      return { ok: bad === 0, words: xin.length * 16, mismatches: bad, first: null, expectedFirst: null };
-    }
+    if (LONG[man.kind]) return replayLong(man, files, c);
     const pipe = man.kind === 'dct8' ? new Pipe8(man.w, c, man.w - 9, opts.tables) : new Pipe2D(man.w, c, opts.tables);
     const stim = lines(files.stim).map((l) => parseInt(l, 16));
     const exp = lines(files.expect).map((l) => sext(parseInt(l, 16), man.w));
@@ -263,6 +428,7 @@ const Model = (() => {
     return w.slice(0, last + 1).filter((x) => !((x >> 8) & 1)).length;
   }
 
-  return { CONST, TABLES, ANGLE, GAIN, constants, Pipe8, Pipe2D, graph8, dct16, replay, pauses, analyse, vn, rho, rne, terms };
+  return { CONST, TABLES, ANGLE, GAIN, constants, Pipe8, Pipe2D, graph8, dct16, dct16v, dctM, dct4, usePlans, tableCheck,
+           replay, pauses, analyse, vn, rho, rne, terms, LONG };
 })();
 if (typeof module !== 'undefined') module.exports = Model;

@@ -30,12 +30,12 @@ module pdct64_fine #(
     output reg  signed [W-1:0]         out_data,
     output reg  [5:0]                 out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;      // positive numbers only: see pdct8_core
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     localparam LATENCY = 415;
 
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
     end else begin : g_right
         wire signed [B_IN+F_IN-1:0] h = {in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],
@@ -941,10 +941,12 @@ module pdct64_fine_dct4_16_e7 #(parameter W = 12) (
 endmodule
 
 // Micro-rotation pipeline: 16 stages, shifts 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15; shared by two table units whose pairs arrive on opposite clock parities.
-// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1 from the owner's direction ROM;
+// Stage 0 reads the n direction bits of the pair from its unit's ROM; they travel with the pair.
+// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1;
 // rnd(z, s) = (z >>> s) + z[s-1] (the carry-in of the stage adder).
 module pdct64_fine_dct4_16_c0 #(parameter W = 12) (
     input  wire                 clk,
+    input  wire                 rst,
     input  wire                 en,
     input  wire [3:0]          ph0,
     input  wire signed [W+5:0] p0,
@@ -958,627 +960,177 @@ module pdct64_fine_dct4_16_c0 #(parameter W = 12) (
     localparam WC = W + 6;
     reg signed [WC-1:0] P [0:15];
     reg signed [WC-1:0] Q [0:15];
-    wire [3:0] j0_0 = ph0 - 4'd4;
-    reg g0_0;
+    reg [14:0] S0;
+    reg [13:0] S1;
+    reg [12:0] S2;
+    reg [11:0] S3;
+    reg [10:0] S4;
+    reg [9:0] S5;
+    reg [8:0] S6;
+    reg [7:0] S7;
+    reg [6:0] S8;
+    reg [5:0] S9;
+    reg [4:0] S10;
+    reg [3:0] S11;
+    reg [2:0] S12;
+    reg [1:0] S13;
+    reg [0:0] S14;
+    wire [3:0] j0 = ph0 - 4'd4;
+    reg [15:0] v0;
     always @(*) begin
-        case (j0_0[3:1])
-            3'd0: g0_0 = 1'b0;
-            3'd1: g0_0 = 1'b1;
-            3'd2: g0_0 = 1'b1;
-            3'd3: g0_0 = 1'b1;
-            3'd4: g0_0 = 1'b0;
-            3'd5: g0_0 = 1'b1;
-            3'd6: g0_0 = 1'b1;
-            3'd7: g0_0 = 1'b1;
-            default: g0_0 = 1'b1;
+        case (j0[3:1])
+            3'd0: v0 = 16'hcf2e;
+            3'd1: v0 = 16'h0de9;
+            3'd2: v0 = 16'h0b25;
+            3'd3: v0 = 16'h6e8d;
+            3'd4: v0 = 16'hcf2e;
+            3'd5: v0 = 16'h9173;
+            3'd6: v0 = 16'h0b25;
+            3'd7: v0 = 16'hf217;
+            default: v0 = {16{1'b1}};
         endcase
     end
-    wire [3:0] j1_0 = ph1 - 4'd4;
-    reg g1_0;
+    wire [3:0] j1 = ph1 - 4'd4;
+    reg [15:0] v1;
     always @(*) begin
-        case (j1_0[3:1])
-            3'd0: g1_0 = 1'b1;
-            3'd1: g1_0 = 1'b1;
-            3'd2: g1_0 = 1'b1;
-            3'd3: g1_0 = 1'b1;
-            3'd4: g1_0 = 1'b1;
-            3'd5: g1_0 = 1'b1;
-            3'd6: g1_0 = 1'b1;
-            3'd7: g1_0 = 1'b1;
-            default: g1_0 = 1'b1;
+        case (j1[3:1])
+            3'd0: v1 = 16'h8c71;
+            3'd1: v1 = 16'h98a3;
+            3'd2: v1 = 16'hafe5;
+            3'd3: v1 = 16'hca7b;
+            3'd4: v1 = 16'heb59;
+            3'd5: v1 = 16'hfd8b;
+            3'd6: v1 = 16'hd92d;
+            3'd7: v1 = 16'hced7;
+            default: v1 = {16{1'b1}};
         endcase
     end
-    wire o_0 = (ph0[0] == 1'b0);
-    wire sg_0 = o_0 ? g0_0 : g1_0;
-    wire signed [WC-1:0] ip_0 = o_0 ? p0 : p1;
-    wire signed [WC-1:0] iq_0 = o_0 ? q0 : q1;
-    wire signed [WC-1:0] np_0 = sg_0 ? (ip_0 - iq_0) : (ip_0 + iq_0);
-    wire signed [WC-1:0] nq_0 = sg_0 ? (iq_0 + ip_0) : (iq_0 - ip_0);
-    always @(posedge clk) if (en && 1'b1) begin P[0] <= np_0; Q[0] <= nq_0; end
-    wire [3:0] j0_1 = ph0 - 4'd5;
-    reg g0_1;
-    always @(*) begin
-        case (j0_1[3:1])
-            3'd0: g0_1 = 1'b1;
-            3'd1: g0_1 = 1'b0;
-            3'd2: g0_1 = 1'b0;
-            3'd3: g0_1 = 1'b0;
-            3'd4: g0_1 = 1'b1;
-            3'd5: g0_1 = 1'b1;
-            3'd6: g0_1 = 1'b0;
-            3'd7: g0_1 = 1'b1;
-            default: g0_1 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_1 = ph1 - 4'd5;
-    reg g1_1;
-    always @(*) begin
-        case (j1_1[3:1])
-            3'd0: g1_1 = 1'b0;
-            3'd1: g1_1 = 1'b1;
-            3'd2: g1_1 = 1'b0;
-            3'd3: g1_1 = 1'b1;
-            3'd4: g1_1 = 1'b0;
-            3'd5: g1_1 = 1'b1;
-            3'd6: g1_1 = 1'b0;
-            3'd7: g1_1 = 1'b1;
-            default: g1_1 = 1'b1;
-        endcase
-    end
-    wire o_1 = (ph0[0] == 1'b1);
-    wire sg_1 = o_1 ? g0_1 : g1_1;
+    wire o0 = ~ph0[0];                       // client 0 owns stage 0 on its even phases
+    wire signed [WC-1:0] ip_0 = o0 ? p0 : p1;
+    wire signed [WC-1:0] iq_0 = o0 ? q0 : q1;
+    wire [15:0] sv_0 = o0 ? v0 : v1;
+    wire signed [WC-1:0] np_0 = sv_0[0] ? (ip_0 - iq_0) : (ip_0 + iq_0);
+    wire signed [WC-1:0] nq_0 = sv_0[0] ? (iq_0 + ip_0) : (iq_0 - ip_0);
+    always @(posedge clk) if (en && 1'b1) begin P[0] <= np_0; Q[0] <= nq_0; S0 <= sv_0[15:1]; end
     wire signed [WC-1:0] ip_1 = P[0];
     wire signed [WC-1:0] iq_1 = Q[0];
+    wire [14:0] sv_1 = S0;
     wire signed [WC-1:0] rq_1 = (iq_1 >>> 1) + $signed({1'b0, iq_1[0]});
     wire signed [WC-1:0] rp_1 = (ip_1 >>> 1) + $signed({1'b0, ip_1[0]});
-    wire signed [WC-1:0] np_1 = sg_1 ? (ip_1 - rq_1) : (ip_1 + rq_1);
-    wire signed [WC-1:0] nq_1 = sg_1 ? (iq_1 + rp_1) : (iq_1 - rp_1);
-    always @(posedge clk) if (en && 1'b1) begin P[1] <= np_1; Q[1] <= nq_1; end
-    wire [3:0] j0_2 = ph0 - 4'd6;
-    reg g0_2;
-    always @(*) begin
-        case (j0_2[3:1])
-            3'd0: g0_2 = 1'b1;
-            3'd1: g0_2 = 1'b0;
-            3'd2: g0_2 = 1'b1;
-            3'd3: g0_2 = 1'b1;
-            3'd4: g0_2 = 1'b1;
-            3'd5: g0_2 = 1'b0;
-            3'd6: g0_2 = 1'b1;
-            3'd7: g0_2 = 1'b1;
-            default: g0_2 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_2 = ph1 - 4'd6;
-    reg g1_2;
-    always @(*) begin
-        case (j1_2[3:1])
-            3'd0: g1_2 = 1'b0;
-            3'd1: g1_2 = 1'b0;
-            3'd2: g1_2 = 1'b1;
-            3'd3: g1_2 = 1'b0;
-            3'd4: g1_2 = 1'b0;
-            3'd5: g1_2 = 1'b0;
-            3'd6: g1_2 = 1'b1;
-            3'd7: g1_2 = 1'b1;
-            default: g1_2 = 1'b1;
-        endcase
-    end
-    wire o_2 = (ph0[0] == 1'b0);
-    wire sg_2 = o_2 ? g0_2 : g1_2;
+    wire signed [WC-1:0] np_1 = sv_1[0] ? (ip_1 - rq_1) : (ip_1 + rq_1);
+    wire signed [WC-1:0] nq_1 = sv_1[0] ? (iq_1 + rp_1) : (iq_1 - rp_1);
+    always @(posedge clk) if (en && 1'b1) begin P[1] <= np_1; Q[1] <= nq_1; S1 <= sv_1[14:1]; end
     wire signed [WC-1:0] ip_2 = P[1];
     wire signed [WC-1:0] iq_2 = Q[1];
+    wire [13:0] sv_2 = S1;
     wire signed [WC-1:0] rq_2 = (iq_2 >>> 2) + $signed({1'b0, iq_2[1]});
     wire signed [WC-1:0] rp_2 = (ip_2 >>> 2) + $signed({1'b0, ip_2[1]});
-    wire signed [WC-1:0] np_2 = sg_2 ? (ip_2 - rq_2) : (ip_2 + rq_2);
-    wire signed [WC-1:0] nq_2 = sg_2 ? (iq_2 + rp_2) : (iq_2 - rp_2);
-    always @(posedge clk) if (en && 1'b1) begin P[2] <= np_2; Q[2] <= nq_2; end
-    wire [3:0] j0_3 = ph0 - 4'd7;
-    reg g0_3;
-    always @(*) begin
-        case (j0_3[3:1])
-            3'd0: g0_3 = 1'b1;
-            3'd1: g0_3 = 1'b1;
-            3'd2: g0_3 = 1'b0;
-            3'd3: g0_3 = 1'b1;
-            3'd4: g0_3 = 1'b1;
-            3'd5: g0_3 = 1'b0;
-            3'd6: g0_3 = 1'b0;
-            3'd7: g0_3 = 1'b0;
-            default: g0_3 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_3 = ph1 - 4'd7;
-    reg g1_3;
-    always @(*) begin
-        case (j1_3[3:1])
-            3'd0: g1_3 = 1'b0;
-            3'd1: g1_3 = 1'b0;
-            3'd2: g1_3 = 1'b0;
-            3'd3: g1_3 = 1'b1;
-            3'd4: g1_3 = 1'b1;
-            3'd5: g1_3 = 1'b1;
-            3'd6: g1_3 = 1'b1;
-            3'd7: g1_3 = 1'b0;
-            default: g1_3 = 1'b1;
-        endcase
-    end
-    wire o_3 = (ph0[0] == 1'b1);
-    wire sg_3 = o_3 ? g0_3 : g1_3;
+    wire signed [WC-1:0] np_2 = sv_2[0] ? (ip_2 - rq_2) : (ip_2 + rq_2);
+    wire signed [WC-1:0] nq_2 = sv_2[0] ? (iq_2 + rp_2) : (iq_2 - rp_2);
+    always @(posedge clk) if (en && 1'b1) begin P[2] <= np_2; Q[2] <= nq_2; S2 <= sv_2[13:1]; end
     wire signed [WC-1:0] ip_3 = P[2];
     wire signed [WC-1:0] iq_3 = Q[2];
+    wire [12:0] sv_3 = S2;
     wire signed [WC-1:0] rq_3 = (iq_3 >>> 3) + $signed({1'b0, iq_3[2]});
     wire signed [WC-1:0] rp_3 = (ip_3 >>> 3) + $signed({1'b0, ip_3[2]});
-    wire signed [WC-1:0] np_3 = sg_3 ? (ip_3 - rq_3) : (ip_3 + rq_3);
-    wire signed [WC-1:0] nq_3 = sg_3 ? (iq_3 + rp_3) : (iq_3 - rp_3);
-    always @(posedge clk) if (en && 1'b1) begin P[3] <= np_3; Q[3] <= nq_3; end
-    wire [3:0] j0_4 = ph0 - 4'd8;
-    reg g0_4;
-    always @(*) begin
-        case (j0_4[3:1])
-            3'd0: g0_4 = 1'b0;
-            3'd1: g0_4 = 1'b0;
-            3'd2: g0_4 = 1'b0;
-            3'd3: g0_4 = 1'b0;
-            3'd4: g0_4 = 1'b0;
-            3'd5: g0_4 = 1'b1;
-            3'd6: g0_4 = 1'b0;
-            3'd7: g0_4 = 1'b1;
-            default: g0_4 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_4 = ph1 - 4'd8;
-    reg g1_4;
-    always @(*) begin
-        case (j1_4[3:1])
-            3'd0: g1_4 = 1'b1;
-            3'd1: g1_4 = 1'b0;
-            3'd2: g1_4 = 1'b0;
-            3'd3: g1_4 = 1'b1;
-            3'd4: g1_4 = 1'b1;
-            3'd5: g1_4 = 1'b0;
-            3'd6: g1_4 = 1'b0;
-            3'd7: g1_4 = 1'b1;
-            default: g1_4 = 1'b1;
-        endcase
-    end
-    wire o_4 = (ph0[0] == 1'b0);
-    wire sg_4 = o_4 ? g0_4 : g1_4;
+    wire signed [WC-1:0] np_3 = sv_3[0] ? (ip_3 - rq_3) : (ip_3 + rq_3);
+    wire signed [WC-1:0] nq_3 = sv_3[0] ? (iq_3 + rp_3) : (iq_3 - rp_3);
+    always @(posedge clk) if (en && 1'b1) begin P[3] <= np_3; Q[3] <= nq_3; S3 <= sv_3[12:1]; end
     wire signed [WC-1:0] ip_4 = P[3];
     wire signed [WC-1:0] iq_4 = Q[3];
+    wire [11:0] sv_4 = S3;
     wire signed [WC-1:0] rq_4 = (iq_4 >>> 4) + $signed({1'b0, iq_4[3]});
     wire signed [WC-1:0] rp_4 = (ip_4 >>> 4) + $signed({1'b0, ip_4[3]});
-    wire signed [WC-1:0] np_4 = sg_4 ? (ip_4 - rq_4) : (ip_4 + rq_4);
-    wire signed [WC-1:0] nq_4 = sg_4 ? (iq_4 + rp_4) : (iq_4 - rp_4);
-    always @(posedge clk) if (en && 1'b1) begin P[4] <= np_4; Q[4] <= nq_4; end
-    wire [3:0] j0_5 = ph0 - 4'd9;
-    reg g0_5;
-    always @(*) begin
-        case (j0_5[3:1])
-            3'd0: g0_5 = 1'b1;
-            3'd1: g0_5 = 1'b1;
-            3'd2: g0_5 = 1'b1;
-            3'd3: g0_5 = 1'b0;
-            3'd4: g0_5 = 1'b1;
-            3'd5: g0_5 = 1'b1;
-            3'd6: g0_5 = 1'b1;
-            3'd7: g0_5 = 1'b0;
-            default: g0_5 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_5 = ph1 - 4'd9;
-    reg g1_5;
-    always @(*) begin
-        case (j1_5[3:1])
-            3'd0: g1_5 = 1'b1;
-            3'd1: g1_5 = 1'b1;
-            3'd2: g1_5 = 1'b1;
-            3'd3: g1_5 = 1'b1;
-            3'd4: g1_5 = 1'b0;
-            3'd5: g1_5 = 1'b0;
-            3'd6: g1_5 = 1'b1;
-            3'd7: g1_5 = 1'b0;
-            default: g1_5 = 1'b1;
-        endcase
-    end
-    wire o_5 = (ph0[0] == 1'b1);
-    wire sg_5 = o_5 ? g0_5 : g1_5;
+    wire signed [WC-1:0] np_4 = sv_4[0] ? (ip_4 - rq_4) : (ip_4 + rq_4);
+    wire signed [WC-1:0] nq_4 = sv_4[0] ? (iq_4 + rp_4) : (iq_4 - rp_4);
+    always @(posedge clk) if (en && 1'b1) begin P[4] <= np_4; Q[4] <= nq_4; S4 <= sv_4[11:1]; end
     wire signed [WC-1:0] ip_5 = P[4];
     wire signed [WC-1:0] iq_5 = Q[4];
+    wire [10:0] sv_5 = S4;
     wire signed [WC-1:0] rq_5 = (iq_5 >>> 5) + $signed({1'b0, iq_5[4]});
     wire signed [WC-1:0] rp_5 = (ip_5 >>> 5) + $signed({1'b0, ip_5[4]});
-    wire signed [WC-1:0] np_5 = sg_5 ? (ip_5 - rq_5) : (ip_5 + rq_5);
-    wire signed [WC-1:0] nq_5 = sg_5 ? (iq_5 + rp_5) : (iq_5 - rp_5);
-    always @(posedge clk) if (en && 1'b1) begin P[5] <= np_5; Q[5] <= nq_5; end
-    wire [3:0] j0_6 = ph0 - 4'd10;
-    reg g0_6;
-    always @(*) begin
-        case (j0_6[3:1])
-            3'd0: g0_6 = 1'b0;
-            3'd1: g0_6 = 1'b1;
-            3'd2: g0_6 = 1'b0;
-            3'd3: g0_6 = 1'b0;
-            3'd4: g0_6 = 1'b0;
-            3'd5: g0_6 = 1'b1;
-            3'd6: g0_6 = 1'b0;
-            3'd7: g0_6 = 1'b0;
-            default: g0_6 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_6 = ph1 - 4'd10;
-    reg g1_6;
-    always @(*) begin
-        case (j1_6[3:1])
-            3'd0: g1_6 = 1'b1;
-            3'd1: g1_6 = 1'b0;
-            3'd2: g1_6 = 1'b1;
-            3'd3: g1_6 = 1'b1;
-            3'd4: g1_6 = 1'b1;
-            3'd5: g1_6 = 1'b0;
-            3'd6: g1_6 = 1'b0;
-            3'd7: g1_6 = 1'b1;
-            default: g1_6 = 1'b1;
-        endcase
-    end
-    wire o_6 = (ph0[0] == 1'b0);
-    wire sg_6 = o_6 ? g0_6 : g1_6;
+    wire signed [WC-1:0] np_5 = sv_5[0] ? (ip_5 - rq_5) : (ip_5 + rq_5);
+    wire signed [WC-1:0] nq_5 = sv_5[0] ? (iq_5 + rp_5) : (iq_5 - rp_5);
+    always @(posedge clk) if (en && 1'b1) begin P[5] <= np_5; Q[5] <= nq_5; S5 <= sv_5[10:1]; end
     wire signed [WC-1:0] ip_6 = P[5];
     wire signed [WC-1:0] iq_6 = Q[5];
+    wire [9:0] sv_6 = S5;
     wire signed [WC-1:0] rq_6 = (iq_6 >>> 6) + $signed({1'b0, iq_6[5]});
     wire signed [WC-1:0] rp_6 = (ip_6 >>> 6) + $signed({1'b0, ip_6[5]});
-    wire signed [WC-1:0] np_6 = sg_6 ? (ip_6 - rq_6) : (ip_6 + rq_6);
-    wire signed [WC-1:0] nq_6 = sg_6 ? (iq_6 + rp_6) : (iq_6 - rp_6);
-    always @(posedge clk) if (en && 1'b1) begin P[6] <= np_6; Q[6] <= nq_6; end
-    wire [3:0] j0_7 = ph0 - 4'd11;
-    reg g0_7;
-    always @(*) begin
-        case (j0_7[3:1])
-            3'd0: g0_7 = 1'b0;
-            3'd1: g0_7 = 1'b1;
-            3'd2: g0_7 = 1'b0;
-            3'd3: g0_7 = 1'b1;
-            3'd4: g0_7 = 1'b0;
-            3'd5: g0_7 = 1'b0;
-            3'd6: g0_7 = 1'b0;
-            3'd7: g0_7 = 1'b0;
-            default: g0_7 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_7 = ph1 - 4'd11;
-    reg g1_7;
-    always @(*) begin
-        case (j1_7[3:1])
-            3'd0: g1_7 = 1'b0;
-            3'd1: g1_7 = 1'b1;
-            3'd2: g1_7 = 1'b1;
-            3'd3: g1_7 = 1'b0;
-            3'd4: g1_7 = 1'b0;
-            3'd5: g1_7 = 1'b1;
-            3'd6: g1_7 = 1'b0;
-            3'd7: g1_7 = 1'b1;
-            default: g1_7 = 1'b1;
-        endcase
-    end
-    wire o_7 = (ph0[0] == 1'b1);
-    wire sg_7 = o_7 ? g0_7 : g1_7;
+    wire signed [WC-1:0] np_6 = sv_6[0] ? (ip_6 - rq_6) : (ip_6 + rq_6);
+    wire signed [WC-1:0] nq_6 = sv_6[0] ? (iq_6 + rp_6) : (iq_6 - rp_6);
+    always @(posedge clk) if (en && 1'b1) begin P[6] <= np_6; Q[6] <= nq_6; S6 <= sv_6[9:1]; end
     wire signed [WC-1:0] ip_7 = P[6];
     wire signed [WC-1:0] iq_7 = Q[6];
+    wire [8:0] sv_7 = S6;
     wire signed [WC-1:0] rq_7 = (iq_7 >>> 7) + $signed({1'b0, iq_7[6]});
     wire signed [WC-1:0] rp_7 = (ip_7 >>> 7) + $signed({1'b0, ip_7[6]});
-    wire signed [WC-1:0] np_7 = sg_7 ? (ip_7 - rq_7) : (ip_7 + rq_7);
-    wire signed [WC-1:0] nq_7 = sg_7 ? (iq_7 + rp_7) : (iq_7 - rp_7);
-    always @(posedge clk) if (en && 1'b1) begin P[7] <= np_7; Q[7] <= nq_7; end
-    wire [3:0] j0_8 = ph0 - 4'd12;
-    reg g0_8;
-    always @(*) begin
-        case (j0_8[3:1])
-            3'd0: g0_8 = 1'b1;
-            3'd1: g0_8 = 1'b1;
-            3'd2: g0_8 = 1'b1;
-            3'd3: g0_8 = 1'b0;
-            3'd4: g0_8 = 1'b1;
-            3'd5: g0_8 = 1'b1;
-            3'd6: g0_8 = 1'b1;
-            3'd7: g0_8 = 1'b0;
-            default: g0_8 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_8 = ph1 - 4'd12;
-    reg g1_8;
-    always @(*) begin
-        case (j1_8[3:1])
-            3'd0: g1_8 = 1'b0;
-            3'd1: g1_8 = 1'b0;
-            3'd2: g1_8 = 1'b1;
-            3'd3: g1_8 = 1'b0;
-            3'd4: g1_8 = 1'b1;
-            3'd5: g1_8 = 1'b1;
-            3'd6: g1_8 = 1'b1;
-            3'd7: g1_8 = 1'b0;
-            default: g1_8 = 1'b1;
-        endcase
-    end
-    wire o_8 = (ph0[0] == 1'b0);
-    wire sg_8 = o_8 ? g0_8 : g1_8;
+    wire signed [WC-1:0] np_7 = sv_7[0] ? (ip_7 - rq_7) : (ip_7 + rq_7);
+    wire signed [WC-1:0] nq_7 = sv_7[0] ? (iq_7 + rp_7) : (iq_7 - rp_7);
+    always @(posedge clk) if (en && 1'b1) begin P[7] <= np_7; Q[7] <= nq_7; S7 <= sv_7[8:1]; end
     wire signed [WC-1:0] ip_8 = P[7];
     wire signed [WC-1:0] iq_8 = Q[7];
+    wire [7:0] sv_8 = S7;
     wire signed [WC-1:0] rq_8 = (iq_8 >>> 8) + $signed({1'b0, iq_8[7]});
     wire signed [WC-1:0] rp_8 = (ip_8 >>> 8) + $signed({1'b0, ip_8[7]});
-    wire signed [WC-1:0] np_8 = sg_8 ? (ip_8 - rq_8) : (ip_8 + rq_8);
-    wire signed [WC-1:0] nq_8 = sg_8 ? (iq_8 + rp_8) : (iq_8 - rp_8);
-    always @(posedge clk) if (en && 1'b1) begin P[8] <= np_8; Q[8] <= nq_8; end
-    wire [3:0] j0_9 = ph0 - 4'd13;
-    reg g0_9;
-    always @(*) begin
-        case (j0_9[3:1])
-            3'd0: g0_9 = 1'b1;
-            3'd1: g0_9 = 1'b0;
-            3'd2: g0_9 = 1'b1;
-            3'd3: g0_9 = 1'b1;
-            3'd4: g0_9 = 1'b1;
-            3'd5: g0_9 = 1'b0;
-            3'd6: g0_9 = 1'b1;
-            3'd7: g0_9 = 1'b1;
-            default: g0_9 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_9 = ph1 - 4'd13;
-    reg g1_9;
-    always @(*) begin
-        case (j1_9[3:1])
-            3'd0: g1_9 = 1'b0;
-            3'd1: g1_9 = 1'b0;
-            3'd2: g1_9 = 1'b1;
-            3'd3: g1_9 = 1'b1;
-            3'd4: g1_9 = 1'b1;
-            3'd5: g1_9 = 1'b0;
-            3'd6: g1_9 = 1'b0;
-            3'd7: g1_9 = 1'b1;
-            default: g1_9 = 1'b1;
-        endcase
-    end
-    wire o_9 = (ph0[0] == 1'b1);
-    wire sg_9 = o_9 ? g0_9 : g1_9;
+    wire signed [WC-1:0] np_8 = sv_8[0] ? (ip_8 - rq_8) : (ip_8 + rq_8);
+    wire signed [WC-1:0] nq_8 = sv_8[0] ? (iq_8 + rp_8) : (iq_8 - rp_8);
+    always @(posedge clk) if (en && 1'b1) begin P[8] <= np_8; Q[8] <= nq_8; S8 <= sv_8[7:1]; end
     wire signed [WC-1:0] ip_9 = P[8];
     wire signed [WC-1:0] iq_9 = Q[8];
+    wire [6:0] sv_9 = S8;
     wire signed [WC-1:0] rq_9 = (iq_9 >>> 9) + $signed({1'b0, iq_9[8]});
     wire signed [WC-1:0] rp_9 = (ip_9 >>> 9) + $signed({1'b0, ip_9[8]});
-    wire signed [WC-1:0] np_9 = sg_9 ? (ip_9 - rq_9) : (ip_9 + rq_9);
-    wire signed [WC-1:0] nq_9 = sg_9 ? (iq_9 + rp_9) : (iq_9 - rp_9);
-    always @(posedge clk) if (en && 1'b1) begin P[9] <= np_9; Q[9] <= nq_9; end
-    wire [3:0] j0_10 = ph0 - 4'd14;
-    reg g0_10;
-    always @(*) begin
-        case (j0_10[3:1])
-            3'd0: g0_10 = 1'b1;
-            3'd1: g0_10 = 1'b1;
-            3'd2: g0_10 = 1'b0;
-            3'd3: g0_10 = 1'b1;
-            3'd4: g0_10 = 1'b1;
-            3'd5: g0_10 = 1'b0;
-            3'd6: g0_10 = 1'b0;
-            3'd7: g0_10 = 1'b0;
-            default: g0_10 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_10 = ph1 - 4'd14;
-    reg g1_10;
-    always @(*) begin
-        case (j1_10[3:1])
-            3'd0: g1_10 = 1'b1;
-            3'd1: g1_10 = 1'b0;
-            3'd2: g1_10 = 1'b1;
-            3'd3: g1_10 = 1'b0;
-            3'd4: g1_10 = 1'b0;
-            3'd5: g1_10 = 1'b1;
-            3'd6: g1_10 = 1'b0;
-            3'd7: g1_10 = 1'b1;
-            default: g1_10 = 1'b1;
-        endcase
-    end
-    wire o_10 = (ph0[0] == 1'b0);
-    wire sg_10 = o_10 ? g0_10 : g1_10;
+    wire signed [WC-1:0] np_9 = sv_9[0] ? (ip_9 - rq_9) : (ip_9 + rq_9);
+    wire signed [WC-1:0] nq_9 = sv_9[0] ? (iq_9 + rp_9) : (iq_9 - rp_9);
+    always @(posedge clk) if (en && 1'b1) begin P[9] <= np_9; Q[9] <= nq_9; S9 <= sv_9[6:1]; end
     wire signed [WC-1:0] ip_10 = P[9];
     wire signed [WC-1:0] iq_10 = Q[9];
+    wire [5:0] sv_10 = S9;
     wire signed [WC-1:0] rq_10 = (iq_10 >>> 10) + $signed({1'b0, iq_10[9]});
     wire signed [WC-1:0] rp_10 = (ip_10 >>> 10) + $signed({1'b0, ip_10[9]});
-    wire signed [WC-1:0] np_10 = sg_10 ? (ip_10 - rq_10) : (ip_10 + rq_10);
-    wire signed [WC-1:0] nq_10 = sg_10 ? (iq_10 + rp_10) : (iq_10 - rp_10);
-    always @(posedge clk) if (en && 1'b1) begin P[10] <= np_10; Q[10] <= nq_10; end
-    wire [3:0] j0_11 = ph0 - 4'd15;
-    reg g0_11;
-    always @(*) begin
-        case (j0_11[3:1])
-            3'd0: g0_11 = 1'b1;
-            3'd1: g0_11 = 1'b1;
-            3'd2: g0_11 = 1'b1;
-            3'd3: g0_11 = 1'b1;
-            3'd4: g0_11 = 1'b1;
-            3'd5: g0_11 = 1'b0;
-            3'd6: g0_11 = 1'b1;
-            3'd7: g0_11 = 1'b0;
-            default: g0_11 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_11 = ph1 - 4'd15;
-    reg g1_11;
-    always @(*) begin
-        case (j1_11[3:1])
-            3'd0: g1_11 = 1'b1;
-            3'd1: g1_11 = 1'b1;
-            3'd2: g1_11 = 1'b1;
-            3'd3: g1_11 = 1'b1;
-            3'd4: g1_11 = 1'b1;
-            3'd5: g1_11 = 1'b1;
-            3'd6: g1_11 = 1'b1;
-            3'd7: g1_11 = 1'b1;
-            default: g1_11 = 1'b1;
-        endcase
-    end
-    wire o_11 = (ph0[0] == 1'b1);
-    wire sg_11 = o_11 ? g0_11 : g1_11;
+    wire signed [WC-1:0] np_10 = sv_10[0] ? (ip_10 - rq_10) : (ip_10 + rq_10);
+    wire signed [WC-1:0] nq_10 = sv_10[0] ? (iq_10 + rp_10) : (iq_10 - rp_10);
+    always @(posedge clk) if (en && 1'b1) begin P[10] <= np_10; Q[10] <= nq_10; S10 <= sv_10[5:1]; end
     wire signed [WC-1:0] ip_11 = P[10];
     wire signed [WC-1:0] iq_11 = Q[10];
+    wire [4:0] sv_11 = S10;
     wire signed [WC-1:0] rq_11 = (iq_11 >>> 11) + $signed({1'b0, iq_11[10]});
     wire signed [WC-1:0] rp_11 = (ip_11 >>> 11) + $signed({1'b0, ip_11[10]});
-    wire signed [WC-1:0] np_11 = sg_11 ? (ip_11 - rq_11) : (ip_11 + rq_11);
-    wire signed [WC-1:0] nq_11 = sg_11 ? (iq_11 + rp_11) : (iq_11 - rp_11);
-    always @(posedge clk) if (en && 1'b1) begin P[11] <= np_11; Q[11] <= nq_11; end
-    wire [3:0] j0_12 = ph0 - 4'd0;
-    reg g0_12;
-    always @(*) begin
-        case (j0_12[3:1])
-            3'd0: g0_12 = 1'b0;
-            3'd1: g0_12 = 1'b0;
-            3'd2: g0_12 = 1'b0;
-            3'd3: g0_12 = 1'b0;
-            3'd4: g0_12 = 1'b0;
-            3'd5: g0_12 = 1'b1;
-            3'd6: g0_12 = 1'b0;
-            3'd7: g0_12 = 1'b1;
-            default: g0_12 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_12 = ph1 - 4'd0;
-    reg g1_12;
-    always @(*) begin
-        case (j1_12[3:1])
-            3'd0: g1_12 = 1'b0;
-            3'd1: g1_12 = 1'b1;
-            3'd2: g1_12 = 1'b0;
-            3'd3: g1_12 = 1'b0;
-            3'd4: g1_12 = 1'b0;
-            3'd5: g1_12 = 1'b1;
-            3'd6: g1_12 = 1'b1;
-            3'd7: g1_12 = 1'b0;
-            default: g1_12 = 1'b1;
-        endcase
-    end
-    wire o_12 = (ph0[0] == 1'b0);
-    wire sg_12 = o_12 ? g0_12 : g1_12;
+    wire signed [WC-1:0] np_11 = sv_11[0] ? (ip_11 - rq_11) : (ip_11 + rq_11);
+    wire signed [WC-1:0] nq_11 = sv_11[0] ? (iq_11 + rp_11) : (iq_11 - rp_11);
+    always @(posedge clk) if (en && 1'b1) begin P[11] <= np_11; Q[11] <= nq_11; S11 <= sv_11[4:1]; end
     wire signed [WC-1:0] ip_12 = P[11];
     wire signed [WC-1:0] iq_12 = Q[11];
+    wire [3:0] sv_12 = S11;
     wire signed [WC-1:0] rq_12 = (iq_12 >>> 12) + $signed({1'b0, iq_12[11]});
     wire signed [WC-1:0] rp_12 = (ip_12 >>> 12) + $signed({1'b0, ip_12[11]});
-    wire signed [WC-1:0] np_12 = sg_12 ? (ip_12 - rq_12) : (ip_12 + rq_12);
-    wire signed [WC-1:0] nq_12 = sg_12 ? (iq_12 + rp_12) : (iq_12 - rp_12);
-    always @(posedge clk) if (en && 1'b1) begin P[12] <= np_12; Q[12] <= nq_12; end
-    wire [3:0] j0_13 = ph0 - 4'd1;
-    reg g0_13;
-    always @(*) begin
-        case (j0_13[3:1])
-            3'd0: g0_13 = 1'b0;
-            3'd1: g0_13 = 1'b0;
-            3'd2: g0_13 = 1'b0;
-            3'd3: g0_13 = 1'b1;
-            3'd4: g0_13 = 1'b0;
-            3'd5: g0_13 = 1'b0;
-            3'd6: g0_13 = 1'b0;
-            3'd7: g0_13 = 1'b1;
-            default: g0_13 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_13 = ph1 - 4'd1;
-    reg g1_13;
-    always @(*) begin
-        case (j1_13[3:1])
-            3'd0: g1_13 = 1'b0;
-            3'd1: g1_13 = 1'b0;
-            3'd2: g1_13 = 1'b1;
-            3'd3: g1_13 = 1'b0;
-            3'd4: g1_13 = 1'b1;
-            3'd5: g1_13 = 1'b1;
-            3'd6: g1_13 = 1'b0;
-            3'd7: g1_13 = 1'b0;
-            default: g1_13 = 1'b1;
-        endcase
-    end
-    wire o_13 = (ph0[0] == 1'b1);
-    wire sg_13 = o_13 ? g0_13 : g1_13;
+    wire signed [WC-1:0] np_12 = sv_12[0] ? (ip_12 - rq_12) : (ip_12 + rq_12);
+    wire signed [WC-1:0] nq_12 = sv_12[0] ? (iq_12 + rp_12) : (iq_12 - rp_12);
+    always @(posedge clk) if (en && 1'b1) begin P[12] <= np_12; Q[12] <= nq_12; S12 <= sv_12[3:1]; end
     wire signed [WC-1:0] ip_13 = P[12];
     wire signed [WC-1:0] iq_13 = Q[12];
+    wire [2:0] sv_13 = S12;
     wire signed [WC-1:0] rq_13 = (iq_13 >>> 13) + $signed({1'b0, iq_13[12]});
     wire signed [WC-1:0] rp_13 = (ip_13 >>> 13) + $signed({1'b0, ip_13[12]});
-    wire signed [WC-1:0] np_13 = sg_13 ? (ip_13 - rq_13) : (ip_13 + rq_13);
-    wire signed [WC-1:0] nq_13 = sg_13 ? (iq_13 + rp_13) : (iq_13 - rp_13);
-    always @(posedge clk) if (en && 1'b1) begin P[13] <= np_13; Q[13] <= nq_13; end
-    wire [3:0] j0_14 = ph0 - 4'd2;
-    reg g0_14;
-    always @(*) begin
-        case (j0_14[3:1])
-            3'd0: g0_14 = 1'b1;
-            3'd1: g0_14 = 1'b0;
-            3'd2: g0_14 = 1'b0;
-            3'd3: g0_14 = 1'b1;
-            3'd4: g0_14 = 1'b1;
-            3'd5: g0_14 = 1'b0;
-            3'd6: g0_14 = 1'b0;
-            3'd7: g0_14 = 1'b1;
-            default: g0_14 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_14 = ph1 - 4'd2;
-    reg g1_14;
-    always @(*) begin
-        case (j1_14[3:1])
-            3'd0: g1_14 = 1'b0;
-            3'd1: g1_14 = 1'b0;
-            3'd2: g1_14 = 1'b0;
-            3'd3: g1_14 = 1'b1;
-            3'd4: g1_14 = 1'b1;
-            3'd5: g1_14 = 1'b1;
-            3'd6: g1_14 = 1'b1;
-            3'd7: g1_14 = 1'b1;
-            default: g1_14 = 1'b1;
-        endcase
-    end
-    wire o_14 = (ph0[0] == 1'b0);
-    wire sg_14 = o_14 ? g0_14 : g1_14;
+    wire signed [WC-1:0] np_13 = sv_13[0] ? (ip_13 - rq_13) : (ip_13 + rq_13);
+    wire signed [WC-1:0] nq_13 = sv_13[0] ? (iq_13 + rp_13) : (iq_13 - rp_13);
+    always @(posedge clk) if (en && 1'b1) begin P[13] <= np_13; Q[13] <= nq_13; S13 <= sv_13[2:1]; end
     wire signed [WC-1:0] ip_14 = P[13];
     wire signed [WC-1:0] iq_14 = Q[13];
+    wire [1:0] sv_14 = S13;
     wire signed [WC-1:0] rq_14 = (iq_14 >>> 14) + $signed({1'b0, iq_14[13]});
     wire signed [WC-1:0] rp_14 = (ip_14 >>> 14) + $signed({1'b0, ip_14[13]});
-    wire signed [WC-1:0] np_14 = sg_14 ? (ip_14 - rq_14) : (ip_14 + rq_14);
-    wire signed [WC-1:0] nq_14 = sg_14 ? (iq_14 + rp_14) : (iq_14 - rp_14);
-    always @(posedge clk) if (en && 1'b1) begin P[14] <= np_14; Q[14] <= nq_14; end
-    wire [3:0] j0_15 = ph0 - 4'd3;
-    reg g0_15;
-    always @(*) begin
-        case (j0_15[3:1])
-            3'd0: g0_15 = 1'b1;
-            3'd1: g0_15 = 1'b0;
-            3'd2: g0_15 = 1'b0;
-            3'd3: g0_15 = 1'b0;
-            3'd4: g0_15 = 1'b1;
-            3'd5: g0_15 = 1'b1;
-            3'd6: g0_15 = 1'b0;
-            3'd7: g0_15 = 1'b1;
-            default: g0_15 = 1'b1;
-        endcase
-    end
-    wire [3:0] j1_15 = ph1 - 4'd3;
-    reg g1_15;
-    always @(*) begin
-        case (j1_15[3:1])
-            3'd0: g1_15 = 1'b1;
-            3'd1: g1_15 = 1'b1;
-            3'd2: g1_15 = 1'b1;
-            3'd3: g1_15 = 1'b1;
-            3'd4: g1_15 = 1'b1;
-            3'd5: g1_15 = 1'b1;
-            3'd6: g1_15 = 1'b1;
-            3'd7: g1_15 = 1'b1;
-            default: g1_15 = 1'b1;
-        endcase
-    end
-    wire o_15 = (ph0[0] == 1'b1);
-    wire sg_15 = o_15 ? g0_15 : g1_15;
+    wire signed [WC-1:0] np_14 = sv_14[0] ? (ip_14 - rq_14) : (ip_14 + rq_14);
+    wire signed [WC-1:0] nq_14 = sv_14[0] ? (iq_14 + rp_14) : (iq_14 - rp_14);
+    always @(posedge clk) if (en && 1'b1) begin P[14] <= np_14; Q[14] <= nq_14; S14 <= sv_14[1:1]; end
     wire signed [WC-1:0] ip_15 = P[14];
     wire signed [WC-1:0] iq_15 = Q[14];
-    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[14]});
-    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[14]});
-    wire signed [WC-1:0] np_15 = sg_15 ? (ip_15 - rq_15) : (ip_15 + rq_15);
-    wire signed [WC-1:0] nq_15 = sg_15 ? (iq_15 + rp_15) : (iq_15 - rp_15);
+    wire [0:0] sv_15 = S14;
+    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] np_15 = sv_15[0] ? (ip_15 - rq_15) : (ip_15 + rq_15);
+    wire signed [WC-1:0] nq_15 = sv_15[0] ? (iq_15 + rp_15) : (iq_15 - rp_15);
     always @(posedge clk) if (en && 1'b1) begin P[15] <= np_15; Q[15] <= nq_15; end
     assign sp = P[15];
     assign sq = Q[15];
@@ -1613,7 +1165,7 @@ module pdct64_fine_dct4_16 #(parameter W = 12) (
     pdct64_fine_dct4_16_e5 #(.W(W)) u5 (.clk(clk), .rst(rst), .en(en), .x(w4), .y(w5));
     pdct64_fine_dct4_16_e6 #(.W(W)) u6 (.clk(clk), .en(en), .x(w5), .y(w6));
     pdct64_fine_dct4_16_e7 #(.W(W)) u7 (.clk(clk), .rst(rst), .en(en), .x(w6), .y(w7), .ph(ph7), .hp(hp7), .ou(ou7), .sp(sp7), .sq(sq7));
-    pdct64_fine_dct4_16_c0 #(.W(W)) uc0 (.clk(clk), .en(en), .ph0(ph2), .p0(hp2), .q0(ou2), .ph1(ph7), .p1(hp7), .q1(ou7), .sp(sp2), .sq(sq2));
+    pdct64_fine_dct4_16_c0 #(.W(W)) uc0 (.clk(clk), .rst(rst), .en(en), .ph0(ph2), .p0(hp2), .q0(ou2), .ph1(ph7), .p1(hp7), .q1(ou7), .sp(sp2), .sq(sq2));
     assign sp7 = sp2;
     assign sq7 = sq2;
     assign y = w7;
@@ -2026,10 +1578,12 @@ module pdct64_fine_dct4_32_e9 #(parameter W = 12) (
 endmodule
 
 // Micro-rotation pipeline: 16 stages, shifts 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15; shared by two table units whose pairs arrive on opposite clock parities.
-// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1 from the owner's direction ROM;
+// Stage 0 reads the n direction bits of the pair from its unit's ROM; they travel with the pair.
+// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1;
 // rnd(z, s) = (z >>> s) + z[s-1] (the carry-in of the stage adder).
 module pdct64_fine_dct4_32_c0 #(parameter W = 12) (
     input  wire                 clk,
+    input  wire                 rst,
     input  wire                 en,
     input  wire [4:0]          ph0,
     input  wire signed [W+5:0] p0,
@@ -2043,883 +1597,193 @@ module pdct64_fine_dct4_32_c0 #(parameter W = 12) (
     localparam WC = W + 6;
     reg signed [WC-1:0] P [0:15];
     reg signed [WC-1:0] Q [0:15];
-    wire [4:0] j0_0 = ph0 - 5'd4;
-    reg g0_0;
+    reg [14:0] S0;
+    reg [13:0] S1;
+    reg [12:0] S2;
+    reg [11:0] S3;
+    reg [10:0] S4;
+    reg [9:0] S5;
+    reg [8:0] S6;
+    reg [7:0] S7;
+    reg [6:0] S8;
+    reg [5:0] S9;
+    reg [4:0] S10;
+    reg [3:0] S11;
+    reg [2:0] S12;
+    reg [1:0] S13;
+    reg [0:0] S14;
+    wire [4:0] j0 = ph0 - 5'd4;
+    reg [15:0] v0;
     always @(*) begin
-        case (j0_0[4:1])
-            4'd0: g0_0 = 1'b0;
-            4'd1: g0_0 = 1'b1;
-            4'd2: g0_0 = 1'b1;
-            4'd3: g0_0 = 1'b1;
-            4'd4: g0_0 = 1'b1;
-            4'd5: g0_0 = 1'b1;
-            4'd6: g0_0 = 1'b1;
-            4'd7: g0_0 = 1'b1;
-            4'd8: g0_0 = 1'b0;
-            4'd9: g0_0 = 1'b1;
-            4'd10: g0_0 = 1'b1;
-            4'd11: g0_0 = 1'b1;
-            4'd12: g0_0 = 1'b1;
-            4'd13: g0_0 = 1'b1;
-            4'd14: g0_0 = 1'b1;
-            4'd15: g0_0 = 1'b1;
-            default: g0_0 = 1'b1;
+        case (j0[4:1])
+            4'd0: v0 = 16'hcf2e;
+            4'd1: v0 = 16'he689;
+            4'd2: v0 = 16'h0de9;
+            4'd3: v0 = 16'hdfb9;
+            4'd4: v0 = 16'h0b25;
+            4'd5: v0 = 16'hd8d5;
+            4'd6: v0 = 16'h6e8d;
+            4'd7: v0 = 16'hfded;
+            4'd8: v0 = 16'hcf2e;
+            4'd9: v0 = 16'hd8d5;
+            4'd10: v0 = 16'h9173;
+            4'd11: v0 = 16'h1977;
+            4'd12: v0 = 16'h0b25;
+            4'd13: v0 = 16'h0213;
+            4'd14: v0 = 16'hf217;
+            4'd15: v0 = 16'hdfb9;
+            default: v0 = {16{1'b1}};
         endcase
     end
-    wire [4:0] j1_0 = ph1 - 5'd4;
-    reg g1_0;
+    wire [4:0] j1 = ph1 - 5'd4;
+    reg [15:0] v1;
     always @(*) begin
-        case (j1_0[4:1])
-            4'd0: g1_0 = 1'b0;
-            4'd1: g1_0 = 1'b1;
-            4'd2: g1_0 = 1'b1;
-            4'd3: g1_0 = 1'b1;
-            4'd4: g1_0 = 1'b1;
-            4'd5: g1_0 = 1'b1;
-            4'd6: g1_0 = 1'b1;
-            4'd7: g1_0 = 1'b1;
-            4'd8: g1_0 = 1'b0;
-            4'd9: g1_0 = 1'b1;
-            4'd10: g1_0 = 1'b1;
-            4'd11: g1_0 = 1'b1;
-            4'd12: g1_0 = 1'b1;
-            4'd13: g1_0 = 1'b1;
-            4'd14: g1_0 = 1'b1;
-            4'd15: g1_0 = 1'b1;
-            default: g1_0 = 1'b1;
+        case (j1[4:1])
+            4'd0: v1 = 16'ha16e;
+            4'd1: v1 = 16'he1c3;
+            4'd2: v1 = 16'hc665;
+            4'd3: v1 = 16'h833b;
+            4'd4: v1 = 16'h2299;
+            4'd5: v1 = 16'hb40b;
+            4'd6: v1 = 16'h10cd;
+            4'd7: v1 = 16'h8797;
+            4'd8: v1 = 16'h0b3e;
+            4'd9: v1 = 16'h4b93;
+            4'd10: v1 = 16'h7535;
+            4'd11: v1 = 16'h69c7;
+            4'd12: v1 = 16'h5805;
+            4'd13: v1 = 16'h6e6b;
+            4'd14: v1 = 16'h2a9d;
+            4'd15: v1 = 16'h3c0f;
+            default: v1 = {16{1'b1}};
         endcase
     end
-    wire o_0 = (ph0[0] == 1'b0);
-    wire sg_0 = o_0 ? g0_0 : g1_0;
-    wire signed [WC-1:0] ip_0 = o_0 ? p0 : p1;
-    wire signed [WC-1:0] iq_0 = o_0 ? q0 : q1;
-    wire signed [WC-1:0] np_0 = sg_0 ? (ip_0 - iq_0) : (ip_0 + iq_0);
-    wire signed [WC-1:0] nq_0 = sg_0 ? (iq_0 + ip_0) : (iq_0 - ip_0);
-    always @(posedge clk) if (en && 1'b1) begin P[0] <= np_0; Q[0] <= nq_0; end
-    wire [4:0] j0_1 = ph0 - 5'd5;
-    reg g0_1;
-    always @(*) begin
-        case (j0_1[4:1])
-            4'd0: g0_1 = 1'b1;
-            4'd1: g0_1 = 1'b0;
-            4'd2: g0_1 = 1'b0;
-            4'd3: g0_1 = 1'b0;
-            4'd4: g0_1 = 1'b0;
-            4'd5: g0_1 = 1'b0;
-            4'd6: g0_1 = 1'b0;
-            4'd7: g0_1 = 1'b0;
-            4'd8: g0_1 = 1'b1;
-            4'd9: g0_1 = 1'b0;
-            4'd10: g0_1 = 1'b1;
-            4'd11: g0_1 = 1'b1;
-            4'd12: g0_1 = 1'b0;
-            4'd13: g0_1 = 1'b1;
-            4'd14: g0_1 = 1'b1;
-            4'd15: g0_1 = 1'b0;
-            default: g0_1 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_1 = ph1 - 5'd5;
-    reg g1_1;
-    always @(*) begin
-        case (j1_1[4:1])
-            4'd0: g1_1 = 1'b1;
-            4'd1: g1_1 = 1'b1;
-            4'd2: g1_1 = 1'b0;
-            4'd3: g1_1 = 1'b1;
-            4'd4: g1_1 = 1'b0;
-            4'd5: g1_1 = 1'b1;
-            4'd6: g1_1 = 1'b0;
-            4'd7: g1_1 = 1'b1;
-            4'd8: g1_1 = 1'b1;
-            4'd9: g1_1 = 1'b1;
-            4'd10: g1_1 = 1'b0;
-            4'd11: g1_1 = 1'b1;
-            4'd12: g1_1 = 1'b0;
-            4'd13: g1_1 = 1'b1;
-            4'd14: g1_1 = 1'b0;
-            4'd15: g1_1 = 1'b1;
-            default: g1_1 = 1'b1;
-        endcase
-    end
-    wire o_1 = (ph0[0] == 1'b1);
-    wire sg_1 = o_1 ? g0_1 : g1_1;
+    wire o0 = ~ph0[0];                       // client 0 owns stage 0 on its even phases
+    wire signed [WC-1:0] ip_0 = o0 ? p0 : p1;
+    wire signed [WC-1:0] iq_0 = o0 ? q0 : q1;
+    wire [15:0] sv_0 = o0 ? v0 : v1;
+    wire signed [WC-1:0] np_0 = sv_0[0] ? (ip_0 - iq_0) : (ip_0 + iq_0);
+    wire signed [WC-1:0] nq_0 = sv_0[0] ? (iq_0 + ip_0) : (iq_0 - ip_0);
+    always @(posedge clk) if (en && 1'b1) begin P[0] <= np_0; Q[0] <= nq_0; S0 <= sv_0[15:1]; end
     wire signed [WC-1:0] ip_1 = P[0];
     wire signed [WC-1:0] iq_1 = Q[0];
+    wire [14:0] sv_1 = S0;
     wire signed [WC-1:0] rq_1 = (iq_1 >>> 1) + $signed({1'b0, iq_1[0]});
     wire signed [WC-1:0] rp_1 = (ip_1 >>> 1) + $signed({1'b0, ip_1[0]});
-    wire signed [WC-1:0] np_1 = sg_1 ? (ip_1 - rq_1) : (ip_1 + rq_1);
-    wire signed [WC-1:0] nq_1 = sg_1 ? (iq_1 + rp_1) : (iq_1 - rp_1);
-    always @(posedge clk) if (en && 1'b1) begin P[1] <= np_1; Q[1] <= nq_1; end
-    wire [4:0] j0_2 = ph0 - 5'd6;
-    reg g0_2;
-    always @(*) begin
-        case (j0_2[4:1])
-            4'd0: g0_2 = 1'b1;
-            4'd1: g0_2 = 1'b0;
-            4'd2: g0_2 = 1'b0;
-            4'd3: g0_2 = 1'b0;
-            4'd4: g0_2 = 1'b1;
-            4'd5: g0_2 = 1'b1;
-            4'd6: g0_2 = 1'b1;
-            4'd7: g0_2 = 1'b1;
-            4'd8: g0_2 = 1'b1;
-            4'd9: g0_2 = 1'b1;
-            4'd10: g0_2 = 1'b0;
-            4'd11: g0_2 = 1'b1;
-            4'd12: g0_2 = 1'b1;
-            4'd13: g0_2 = 1'b0;
-            4'd14: g0_2 = 1'b1;
-            4'd15: g0_2 = 1'b0;
-            default: g0_2 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_2 = ph1 - 5'd6;
-    reg g1_2;
-    always @(*) begin
-        case (j1_2[4:1])
-            4'd0: g1_2 = 1'b1;
-            4'd1: g1_2 = 1'b0;
-            4'd2: g1_2 = 1'b1;
-            4'd3: g1_2 = 1'b0;
-            4'd4: g1_2 = 1'b0;
-            4'd5: g1_2 = 1'b0;
-            4'd6: g1_2 = 1'b1;
-            4'd7: g1_2 = 1'b1;
-            4'd8: g1_2 = 1'b1;
-            4'd9: g1_2 = 1'b0;
-            4'd10: g1_2 = 1'b1;
-            4'd11: g1_2 = 1'b1;
-            4'd12: g1_2 = 1'b1;
-            4'd13: g1_2 = 1'b0;
-            4'd14: g1_2 = 1'b1;
-            4'd15: g1_2 = 1'b1;
-            default: g1_2 = 1'b1;
-        endcase
-    end
-    wire o_2 = (ph0[0] == 1'b0);
-    wire sg_2 = o_2 ? g0_2 : g1_2;
+    wire signed [WC-1:0] np_1 = sv_1[0] ? (ip_1 - rq_1) : (ip_1 + rq_1);
+    wire signed [WC-1:0] nq_1 = sv_1[0] ? (iq_1 + rp_1) : (iq_1 - rp_1);
+    always @(posedge clk) if (en && 1'b1) begin P[1] <= np_1; Q[1] <= nq_1; S1 <= sv_1[14:1]; end
     wire signed [WC-1:0] ip_2 = P[1];
     wire signed [WC-1:0] iq_2 = Q[1];
+    wire [13:0] sv_2 = S1;
     wire signed [WC-1:0] rq_2 = (iq_2 >>> 2) + $signed({1'b0, iq_2[1]});
     wire signed [WC-1:0] rp_2 = (ip_2 >>> 2) + $signed({1'b0, ip_2[1]});
-    wire signed [WC-1:0] np_2 = sg_2 ? (ip_2 - rq_2) : (ip_2 + rq_2);
-    wire signed [WC-1:0] nq_2 = sg_2 ? (iq_2 + rp_2) : (iq_2 - rp_2);
-    always @(posedge clk) if (en && 1'b1) begin P[2] <= np_2; Q[2] <= nq_2; end
-    wire [4:0] j0_3 = ph0 - 5'd7;
-    reg g0_3;
-    always @(*) begin
-        case (j0_3[4:1])
-            4'd0: g0_3 = 1'b1;
-            4'd1: g0_3 = 1'b1;
-            4'd2: g0_3 = 1'b1;
-            4'd3: g0_3 = 1'b1;
-            4'd4: g0_3 = 1'b0;
-            4'd5: g0_3 = 1'b0;
-            4'd6: g0_3 = 1'b1;
-            4'd7: g0_3 = 1'b1;
-            4'd8: g0_3 = 1'b1;
-            4'd9: g0_3 = 1'b0;
-            4'd10: g0_3 = 1'b0;
-            4'd11: g0_3 = 1'b0;
-            4'd12: g0_3 = 1'b0;
-            4'd13: g0_3 = 1'b0;
-            4'd14: g0_3 = 1'b0;
-            4'd15: g0_3 = 1'b1;
-            default: g0_3 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_3 = ph1 - 5'd7;
-    reg g1_3;
-    always @(*) begin
-        case (j1_3[4:1])
-            4'd0: g1_3 = 1'b1;
-            4'd1: g1_3 = 1'b0;
-            4'd2: g1_3 = 1'b0;
-            4'd3: g1_3 = 1'b1;
-            4'd4: g1_3 = 1'b1;
-            4'd5: g1_3 = 1'b1;
-            4'd6: g1_3 = 1'b1;
-            4'd7: g1_3 = 1'b0;
-            4'd8: g1_3 = 1'b1;
-            4'd9: g1_3 = 1'b0;
-            4'd10: g1_3 = 1'b0;
-            4'd11: g1_3 = 1'b0;
-            4'd12: g1_3 = 1'b0;
-            4'd13: g1_3 = 1'b1;
-            4'd14: g1_3 = 1'b1;
-            4'd15: g1_3 = 1'b1;
-            default: g1_3 = 1'b1;
-        endcase
-    end
-    wire o_3 = (ph0[0] == 1'b1);
-    wire sg_3 = o_3 ? g0_3 : g1_3;
+    wire signed [WC-1:0] np_2 = sv_2[0] ? (ip_2 - rq_2) : (ip_2 + rq_2);
+    wire signed [WC-1:0] nq_2 = sv_2[0] ? (iq_2 + rp_2) : (iq_2 - rp_2);
+    always @(posedge clk) if (en && 1'b1) begin P[2] <= np_2; Q[2] <= nq_2; S2 <= sv_2[13:1]; end
     wire signed [WC-1:0] ip_3 = P[2];
     wire signed [WC-1:0] iq_3 = Q[2];
+    wire [12:0] sv_3 = S2;
     wire signed [WC-1:0] rq_3 = (iq_3 >>> 3) + $signed({1'b0, iq_3[2]});
     wire signed [WC-1:0] rp_3 = (ip_3 >>> 3) + $signed({1'b0, ip_3[2]});
-    wire signed [WC-1:0] np_3 = sg_3 ? (ip_3 - rq_3) : (ip_3 + rq_3);
-    wire signed [WC-1:0] nq_3 = sg_3 ? (iq_3 + rp_3) : (iq_3 - rp_3);
-    always @(posedge clk) if (en && 1'b1) begin P[3] <= np_3; Q[3] <= nq_3; end
-    wire [4:0] j0_4 = ph0 - 5'd8;
-    reg g0_4;
-    always @(*) begin
-        case (j0_4[4:1])
-            4'd0: g0_4 = 1'b0;
-            4'd1: g0_4 = 1'b0;
-            4'd2: g0_4 = 1'b0;
-            4'd3: g0_4 = 1'b1;
-            4'd4: g0_4 = 1'b0;
-            4'd5: g0_4 = 1'b1;
-            4'd6: g0_4 = 1'b0;
-            4'd7: g0_4 = 1'b0;
-            4'd8: g0_4 = 1'b0;
-            4'd9: g0_4 = 1'b1;
-            4'd10: g0_4 = 1'b1;
-            4'd11: g0_4 = 1'b1;
-            4'd12: g0_4 = 1'b0;
-            4'd13: g0_4 = 1'b1;
-            4'd14: g0_4 = 1'b1;
-            4'd15: g0_4 = 1'b1;
-            default: g0_4 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_4 = ph1 - 5'd8;
-    reg g1_4;
-    always @(*) begin
-        case (j1_4[4:1])
-            4'd0: g1_4 = 1'b0;
-            4'd1: g1_4 = 1'b0;
-            4'd2: g1_4 = 1'b0;
-            4'd3: g1_4 = 1'b1;
-            4'd4: g1_4 = 1'b1;
-            4'd5: g1_4 = 1'b0;
-            4'd6: g1_4 = 1'b0;
-            4'd7: g1_4 = 1'b1;
-            4'd8: g1_4 = 1'b1;
-            4'd9: g1_4 = 1'b1;
-            4'd10: g1_4 = 1'b1;
-            4'd11: g1_4 = 1'b0;
-            4'd12: g1_4 = 1'b0;
-            4'd13: g1_4 = 1'b0;
-            4'd14: g1_4 = 1'b1;
-            4'd15: g1_4 = 1'b0;
-            default: g1_4 = 1'b1;
-        endcase
-    end
-    wire o_4 = (ph0[0] == 1'b0);
-    wire sg_4 = o_4 ? g0_4 : g1_4;
+    wire signed [WC-1:0] np_3 = sv_3[0] ? (ip_3 - rq_3) : (ip_3 + rq_3);
+    wire signed [WC-1:0] nq_3 = sv_3[0] ? (iq_3 + rp_3) : (iq_3 - rp_3);
+    always @(posedge clk) if (en && 1'b1) begin P[3] <= np_3; Q[3] <= nq_3; S3 <= sv_3[12:1]; end
     wire signed [WC-1:0] ip_4 = P[3];
     wire signed [WC-1:0] iq_4 = Q[3];
+    wire [11:0] sv_4 = S3;
     wire signed [WC-1:0] rq_4 = (iq_4 >>> 4) + $signed({1'b0, iq_4[3]});
     wire signed [WC-1:0] rp_4 = (ip_4 >>> 4) + $signed({1'b0, ip_4[3]});
-    wire signed [WC-1:0] np_4 = sg_4 ? (ip_4 - rq_4) : (ip_4 + rq_4);
-    wire signed [WC-1:0] nq_4 = sg_4 ? (iq_4 + rp_4) : (iq_4 - rp_4);
-    always @(posedge clk) if (en && 1'b1) begin P[4] <= np_4; Q[4] <= nq_4; end
-    wire [4:0] j0_5 = ph0 - 5'd9;
-    reg g0_5;
-    always @(*) begin
-        case (j0_5[4:1])
-            4'd0: g0_5 = 1'b1;
-            4'd1: g0_5 = 1'b0;
-            4'd2: g0_5 = 1'b1;
-            4'd3: g0_5 = 1'b1;
-            4'd4: g0_5 = 1'b1;
-            4'd5: g0_5 = 1'b0;
-            4'd6: g0_5 = 1'b0;
-            4'd7: g0_5 = 1'b1;
-            4'd8: g0_5 = 1'b1;
-            4'd9: g0_5 = 1'b0;
-            4'd10: g0_5 = 1'b1;
-            4'd11: g0_5 = 1'b1;
-            4'd12: g0_5 = 1'b1;
-            4'd13: g0_5 = 1'b0;
-            4'd14: g0_5 = 1'b0;
-            4'd15: g0_5 = 1'b1;
-            default: g0_5 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_5 = ph1 - 5'd9;
-    reg g1_5;
-    always @(*) begin
-        case (j1_5[4:1])
-            4'd0: g1_5 = 1'b1;
-            4'd1: g1_5 = 1'b0;
-            4'd2: g1_5 = 1'b1;
-            4'd3: g1_5 = 1'b1;
-            4'd4: g1_5 = 1'b0;
-            4'd5: g1_5 = 1'b0;
-            4'd6: g1_5 = 1'b0;
-            4'd7: g1_5 = 1'b0;
-            4'd8: g1_5 = 1'b1;
-            4'd9: g1_5 = 1'b0;
-            4'd10: g1_5 = 1'b1;
-            4'd11: g1_5 = 1'b0;
-            4'd12: g1_5 = 1'b0;
-            4'd13: g1_5 = 1'b1;
-            4'd14: g1_5 = 1'b0;
-            4'd15: g1_5 = 1'b0;
-            default: g1_5 = 1'b1;
-        endcase
-    end
-    wire o_5 = (ph0[0] == 1'b1);
-    wire sg_5 = o_5 ? g0_5 : g1_5;
+    wire signed [WC-1:0] np_4 = sv_4[0] ? (ip_4 - rq_4) : (ip_4 + rq_4);
+    wire signed [WC-1:0] nq_4 = sv_4[0] ? (iq_4 + rp_4) : (iq_4 - rp_4);
+    always @(posedge clk) if (en && 1'b1) begin P[4] <= np_4; Q[4] <= nq_4; S4 <= sv_4[11:1]; end
     wire signed [WC-1:0] ip_5 = P[4];
     wire signed [WC-1:0] iq_5 = Q[4];
+    wire [10:0] sv_5 = S4;
     wire signed [WC-1:0] rq_5 = (iq_5 >>> 5) + $signed({1'b0, iq_5[4]});
     wire signed [WC-1:0] rp_5 = (ip_5 >>> 5) + $signed({1'b0, ip_5[4]});
-    wire signed [WC-1:0] np_5 = sg_5 ? (ip_5 - rq_5) : (ip_5 + rq_5);
-    wire signed [WC-1:0] nq_5 = sg_5 ? (iq_5 + rp_5) : (iq_5 - rp_5);
-    always @(posedge clk) if (en && 1'b1) begin P[5] <= np_5; Q[5] <= nq_5; end
-    wire [4:0] j0_6 = ph0 - 5'd10;
-    reg g0_6;
-    always @(*) begin
-        case (j0_6[4:1])
-            4'd0: g0_6 = 1'b0;
-            4'd1: g0_6 = 1'b0;
-            4'd2: g0_6 = 1'b1;
-            4'd3: g0_6 = 1'b0;
-            4'd4: g0_6 = 1'b0;
-            4'd5: g0_6 = 1'b1;
-            4'd6: g0_6 = 1'b0;
-            4'd7: g0_6 = 1'b1;
-            4'd8: g0_6 = 1'b0;
-            4'd9: g0_6 = 1'b1;
-            4'd10: g0_6 = 1'b1;
-            4'd11: g0_6 = 1'b1;
-            4'd12: g0_6 = 1'b0;
-            4'd13: g0_6 = 1'b0;
-            4'd14: g0_6 = 1'b0;
-            4'd15: g0_6 = 1'b0;
-            default: g0_6 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_6 = ph1 - 5'd10;
-    reg g1_6;
-    always @(*) begin
-        case (j1_6[4:1])
-            4'd0: g1_6 = 1'b1;
-            4'd1: g1_6 = 1'b1;
-            4'd2: g1_6 = 1'b1;
-            4'd3: g1_6 = 1'b0;
-            4'd4: g1_6 = 1'b0;
-            4'd5: g1_6 = 1'b0;
-            4'd6: g1_6 = 1'b1;
-            4'd7: g1_6 = 1'b0;
-            4'd8: g1_6 = 1'b0;
-            4'd9: g1_6 = 1'b0;
-            4'd10: g1_6 = 1'b0;
-            4'd11: g1_6 = 1'b1;
-            4'd12: g1_6 = 1'b0;
-            4'd13: g1_6 = 1'b1;
-            4'd14: g1_6 = 1'b0;
-            4'd15: g1_6 = 1'b0;
-            default: g1_6 = 1'b1;
-        endcase
-    end
-    wire o_6 = (ph0[0] == 1'b0);
-    wire sg_6 = o_6 ? g0_6 : g1_6;
+    wire signed [WC-1:0] np_5 = sv_5[0] ? (ip_5 - rq_5) : (ip_5 + rq_5);
+    wire signed [WC-1:0] nq_5 = sv_5[0] ? (iq_5 + rp_5) : (iq_5 - rp_5);
+    always @(posedge clk) if (en && 1'b1) begin P[5] <= np_5; Q[5] <= nq_5; S5 <= sv_5[10:1]; end
     wire signed [WC-1:0] ip_6 = P[5];
     wire signed [WC-1:0] iq_6 = Q[5];
+    wire [9:0] sv_6 = S5;
     wire signed [WC-1:0] rq_6 = (iq_6 >>> 6) + $signed({1'b0, iq_6[5]});
     wire signed [WC-1:0] rp_6 = (ip_6 >>> 6) + $signed({1'b0, ip_6[5]});
-    wire signed [WC-1:0] np_6 = sg_6 ? (ip_6 - rq_6) : (ip_6 + rq_6);
-    wire signed [WC-1:0] nq_6 = sg_6 ? (iq_6 + rp_6) : (iq_6 - rp_6);
-    always @(posedge clk) if (en && 1'b1) begin P[6] <= np_6; Q[6] <= nq_6; end
-    wire [4:0] j0_7 = ph0 - 5'd11;
-    reg g0_7;
-    always @(*) begin
-        case (j0_7[4:1])
-            4'd0: g0_7 = 1'b0;
-            4'd1: g0_7 = 1'b1;
-            4'd2: g0_7 = 1'b1;
-            4'd3: g0_7 = 1'b1;
-            4'd4: g0_7 = 1'b0;
-            4'd5: g0_7 = 1'b1;
-            4'd6: g0_7 = 1'b1;
-            4'd7: g0_7 = 1'b1;
-            4'd8: g0_7 = 1'b0;
-            4'd9: g0_7 = 1'b1;
-            4'd10: g0_7 = 1'b0;
-            4'd11: g0_7 = 1'b0;
-            4'd12: g0_7 = 1'b0;
-            4'd13: g0_7 = 1'b0;
-            4'd14: g0_7 = 1'b0;
-            4'd15: g0_7 = 1'b1;
-            default: g0_7 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_7 = ph1 - 5'd11;
-    reg g1_7;
-    always @(*) begin
-        case (j1_7[4:1])
-            4'd0: g1_7 = 1'b0;
-            4'd1: g1_7 = 1'b1;
-            4'd2: g1_7 = 1'b0;
-            4'd3: g1_7 = 1'b0;
-            4'd4: g1_7 = 1'b1;
-            4'd5: g1_7 = 1'b0;
-            4'd6: g1_7 = 1'b1;
-            4'd7: g1_7 = 1'b1;
-            4'd8: g1_7 = 1'b0;
-            4'd9: g1_7 = 1'b1;
-            4'd10: g1_7 = 1'b0;
-            4'd11: g1_7 = 1'b1;
-            4'd12: g1_7 = 1'b0;
-            4'd13: g1_7 = 1'b0;
-            4'd14: g1_7 = 1'b1;
-            4'd15: g1_7 = 1'b0;
-            default: g1_7 = 1'b1;
-        endcase
-    end
-    wire o_7 = (ph0[0] == 1'b1);
-    wire sg_7 = o_7 ? g0_7 : g1_7;
+    wire signed [WC-1:0] np_6 = sv_6[0] ? (ip_6 - rq_6) : (ip_6 + rq_6);
+    wire signed [WC-1:0] nq_6 = sv_6[0] ? (iq_6 + rp_6) : (iq_6 - rp_6);
+    always @(posedge clk) if (en && 1'b1) begin P[6] <= np_6; Q[6] <= nq_6; S6 <= sv_6[9:1]; end
     wire signed [WC-1:0] ip_7 = P[6];
     wire signed [WC-1:0] iq_7 = Q[6];
+    wire [8:0] sv_7 = S6;
     wire signed [WC-1:0] rq_7 = (iq_7 >>> 7) + $signed({1'b0, iq_7[6]});
     wire signed [WC-1:0] rp_7 = (ip_7 >>> 7) + $signed({1'b0, ip_7[6]});
-    wire signed [WC-1:0] np_7 = sg_7 ? (ip_7 - rq_7) : (ip_7 + rq_7);
-    wire signed [WC-1:0] nq_7 = sg_7 ? (iq_7 + rp_7) : (iq_7 - rp_7);
-    always @(posedge clk) if (en && 1'b1) begin P[7] <= np_7; Q[7] <= nq_7; end
-    wire [4:0] j0_8 = ph0 - 5'd12;
-    reg g0_8;
-    always @(*) begin
-        case (j0_8[4:1])
-            4'd0: g0_8 = 1'b1;
-            4'd1: g0_8 = 1'b0;
-            4'd2: g0_8 = 1'b1;
-            4'd3: g0_8 = 1'b1;
-            4'd4: g0_8 = 1'b1;
-            4'd5: g0_8 = 1'b0;
-            4'd6: g0_8 = 1'b0;
-            4'd7: g0_8 = 1'b1;
-            4'd8: g0_8 = 1'b1;
-            4'd9: g0_8 = 1'b0;
-            4'd10: g0_8 = 1'b1;
-            4'd11: g0_8 = 1'b1;
-            4'd12: g0_8 = 1'b1;
-            4'd13: g0_8 = 1'b0;
-            4'd14: g0_8 = 1'b0;
-            4'd15: g0_8 = 1'b1;
-            default: g0_8 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_8 = ph1 - 5'd12;
-    reg g1_8;
-    always @(*) begin
-        case (j1_8[4:1])
-            4'd0: g1_8 = 1'b1;
-            4'd1: g1_8 = 1'b1;
-            4'd2: g1_8 = 1'b0;
-            4'd3: g1_8 = 1'b1;
-            4'd4: g1_8 = 1'b0;
-            4'd5: g1_8 = 1'b0;
-            4'd6: g1_8 = 1'b0;
-            4'd7: g1_8 = 1'b1;
-            4'd8: g1_8 = 1'b1;
-            4'd9: g1_8 = 1'b1;
-            4'd10: g1_8 = 1'b1;
-            4'd11: g1_8 = 1'b1;
-            4'd12: g1_8 = 1'b0;
-            4'd13: g1_8 = 1'b0;
-            4'd14: g1_8 = 1'b0;
-            4'd15: g1_8 = 1'b0;
-            default: g1_8 = 1'b1;
-        endcase
-    end
-    wire o_8 = (ph0[0] == 1'b0);
-    wire sg_8 = o_8 ? g0_8 : g1_8;
+    wire signed [WC-1:0] np_7 = sv_7[0] ? (ip_7 - rq_7) : (ip_7 + rq_7);
+    wire signed [WC-1:0] nq_7 = sv_7[0] ? (iq_7 + rp_7) : (iq_7 - rp_7);
+    always @(posedge clk) if (en && 1'b1) begin P[7] <= np_7; Q[7] <= nq_7; S7 <= sv_7[8:1]; end
     wire signed [WC-1:0] ip_8 = P[7];
     wire signed [WC-1:0] iq_8 = Q[7];
+    wire [7:0] sv_8 = S7;
     wire signed [WC-1:0] rq_8 = (iq_8 >>> 8) + $signed({1'b0, iq_8[7]});
     wire signed [WC-1:0] rp_8 = (ip_8 >>> 8) + $signed({1'b0, ip_8[7]});
-    wire signed [WC-1:0] np_8 = sg_8 ? (ip_8 - rq_8) : (ip_8 + rq_8);
-    wire signed [WC-1:0] nq_8 = sg_8 ? (iq_8 + rp_8) : (iq_8 - rp_8);
-    always @(posedge clk) if (en && 1'b1) begin P[8] <= np_8; Q[8] <= nq_8; end
-    wire [4:0] j0_9 = ph0 - 5'd13;
-    reg g0_9;
-    always @(*) begin
-        case (j0_9[4:1])
-            4'd0: g0_9 = 1'b1;
-            4'd1: g0_9 = 1'b1;
-            4'd2: g0_9 = 1'b0;
-            4'd3: g0_9 = 1'b1;
-            4'd4: g0_9 = 1'b1;
-            4'd5: g0_9 = 1'b0;
-            4'd6: g0_9 = 1'b1;
-            4'd7: g0_9 = 1'b0;
-            4'd8: g0_9 = 1'b1;
-            4'd9: g0_9 = 1'b0;
-            4'd10: g0_9 = 1'b0;
-            4'd11: g0_9 = 1'b0;
-            4'd12: g0_9 = 1'b1;
-            4'd13: g0_9 = 1'b1;
-            4'd14: g0_9 = 1'b1;
-            4'd15: g0_9 = 1'b1;
-            default: g0_9 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_9 = ph1 - 5'd13;
-    reg g1_9;
-    always @(*) begin
-        case (j1_9[4:1])
-            4'd0: g1_9 = 1'b0;
-            4'd1: g1_9 = 1'b0;
-            4'd2: g1_9 = 1'b1;
-            4'd3: g1_9 = 1'b1;
-            4'd4: g1_9 = 1'b1;
-            4'd5: g1_9 = 1'b0;
-            4'd6: g1_9 = 1'b0;
-            4'd7: g1_9 = 1'b1;
-            4'd8: g1_9 = 1'b1;
-            4'd9: g1_9 = 1'b1;
-            4'd10: g1_9 = 1'b0;
-            4'd11: g1_9 = 1'b0;
-            4'd12: g1_9 = 1'b0;
-            4'd13: g1_9 = 1'b1;
-            4'd14: g1_9 = 1'b1;
-            4'd15: g1_9 = 1'b0;
-            default: g1_9 = 1'b1;
-        endcase
-    end
-    wire o_9 = (ph0[0] == 1'b1);
-    wire sg_9 = o_9 ? g0_9 : g1_9;
+    wire signed [WC-1:0] np_8 = sv_8[0] ? (ip_8 - rq_8) : (ip_8 + rq_8);
+    wire signed [WC-1:0] nq_8 = sv_8[0] ? (iq_8 + rp_8) : (iq_8 - rp_8);
+    always @(posedge clk) if (en && 1'b1) begin P[8] <= np_8; Q[8] <= nq_8; S8 <= sv_8[7:1]; end
     wire signed [WC-1:0] ip_9 = P[8];
     wire signed [WC-1:0] iq_9 = Q[8];
+    wire [6:0] sv_9 = S8;
     wire signed [WC-1:0] rq_9 = (iq_9 >>> 9) + $signed({1'b0, iq_9[8]});
     wire signed [WC-1:0] rp_9 = (ip_9 >>> 9) + $signed({1'b0, ip_9[8]});
-    wire signed [WC-1:0] np_9 = sg_9 ? (ip_9 - rq_9) : (ip_9 + rq_9);
-    wire signed [WC-1:0] nq_9 = sg_9 ? (iq_9 + rp_9) : (iq_9 - rp_9);
-    always @(posedge clk) if (en && 1'b1) begin P[9] <= np_9; Q[9] <= nq_9; end
-    wire [4:0] j0_10 = ph0 - 5'd14;
-    reg g0_10;
-    always @(*) begin
-        case (j0_10[4:1])
-            4'd0: g0_10 = 1'b1;
-            4'd1: g0_10 = 1'b1;
-            4'd2: g0_10 = 1'b1;
-            4'd3: g0_10 = 1'b1;
-            4'd4: g0_10 = 1'b0;
-            4'd5: g0_10 = 1'b0;
-            4'd6: g0_10 = 1'b1;
-            4'd7: g0_10 = 1'b1;
-            4'd8: g0_10 = 1'b1;
-            4'd9: g0_10 = 1'b0;
-            4'd10: g0_10 = 1'b0;
-            4'd11: g0_10 = 1'b0;
-            4'd12: g0_10 = 1'b0;
-            4'd13: g0_10 = 1'b0;
-            4'd14: g0_10 = 1'b0;
-            4'd15: g0_10 = 1'b1;
-            default: g0_10 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_10 = ph1 - 5'd14;
-    reg g1_10;
-    always @(*) begin
-        case (j1_10[4:1])
-            4'd0: g1_10 = 1'b0;
-            4'd1: g1_10 = 1'b0;
-            4'd2: g1_10 = 1'b1;
-            4'd3: g1_10 = 1'b0;
-            4'd4: g1_10 = 1'b0;
-            4'd5: g1_10 = 1'b1;
-            4'd6: g1_10 = 1'b0;
-            4'd7: g1_10 = 1'b1;
-            4'd8: g1_10 = 1'b0;
-            4'd9: g1_10 = 1'b0;
-            4'd10: g1_10 = 1'b1;
-            4'd11: g1_10 = 1'b0;
-            4'd12: g1_10 = 1'b0;
-            4'd13: g1_10 = 1'b1;
-            4'd14: g1_10 = 1'b0;
-            4'd15: g1_10 = 1'b1;
-            default: g1_10 = 1'b1;
-        endcase
-    end
-    wire o_10 = (ph0[0] == 1'b0);
-    wire sg_10 = o_10 ? g0_10 : g1_10;
+    wire signed [WC-1:0] np_9 = sv_9[0] ? (ip_9 - rq_9) : (ip_9 + rq_9);
+    wire signed [WC-1:0] nq_9 = sv_9[0] ? (iq_9 + rp_9) : (iq_9 - rp_9);
+    always @(posedge clk) if (en && 1'b1) begin P[9] <= np_9; Q[9] <= nq_9; S9 <= sv_9[6:1]; end
     wire signed [WC-1:0] ip_10 = P[9];
     wire signed [WC-1:0] iq_10 = Q[9];
+    wire [5:0] sv_10 = S9;
     wire signed [WC-1:0] rq_10 = (iq_10 >>> 10) + $signed({1'b0, iq_10[9]});
     wire signed [WC-1:0] rp_10 = (ip_10 >>> 10) + $signed({1'b0, ip_10[9]});
-    wire signed [WC-1:0] np_10 = sg_10 ? (ip_10 - rq_10) : (ip_10 + rq_10);
-    wire signed [WC-1:0] nq_10 = sg_10 ? (iq_10 + rp_10) : (iq_10 - rp_10);
-    always @(posedge clk) if (en && 1'b1) begin P[10] <= np_10; Q[10] <= nq_10; end
-    wire [4:0] j0_11 = ph0 - 5'd15;
-    reg g0_11;
-    always @(*) begin
-        case (j0_11[4:1])
-            4'd0: g0_11 = 1'b1;
-            4'd1: g0_11 = 1'b0;
-            4'd2: g0_11 = 1'b1;
-            4'd3: g0_11 = 1'b1;
-            4'd4: g0_11 = 1'b1;
-            4'd5: g0_11 = 1'b1;
-            4'd6: g0_11 = 1'b1;
-            4'd7: g0_11 = 1'b1;
-            4'd8: g0_11 = 1'b1;
-            4'd9: g0_11 = 1'b1;
-            4'd10: g0_11 = 1'b0;
-            4'd11: g0_11 = 1'b1;
-            4'd12: g0_11 = 1'b1;
-            4'd13: g0_11 = 1'b0;
-            4'd14: g0_11 = 1'b0;
-            4'd15: g0_11 = 1'b1;
-            default: g0_11 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_11 = ph1 - 5'd15;
-    reg g1_11;
-    always @(*) begin
-        case (j1_11[4:1])
-            4'd0: g1_11 = 1'b0;
-            4'd1: g1_11 = 1'b0;
-            4'd2: g1_11 = 1'b0;
-            4'd3: g1_11 = 1'b0;
-            4'd4: g1_11 = 1'b0;
-            4'd5: g1_11 = 1'b0;
-            4'd6: g1_11 = 1'b0;
-            4'd7: g1_11 = 1'b0;
-            4'd8: g1_11 = 1'b1;
-            4'd9: g1_11 = 1'b1;
-            4'd10: g1_11 = 1'b0;
-            4'd11: g1_11 = 1'b1;
-            4'd12: g1_11 = 1'b1;
-            4'd13: g1_11 = 1'b1;
-            4'd14: g1_11 = 1'b1;
-            4'd15: g1_11 = 1'b1;
-            default: g1_11 = 1'b1;
-        endcase
-    end
-    wire o_11 = (ph0[0] == 1'b1);
-    wire sg_11 = o_11 ? g0_11 : g1_11;
+    wire signed [WC-1:0] np_10 = sv_10[0] ? (ip_10 - rq_10) : (ip_10 + rq_10);
+    wire signed [WC-1:0] nq_10 = sv_10[0] ? (iq_10 + rp_10) : (iq_10 - rp_10);
+    always @(posedge clk) if (en && 1'b1) begin P[10] <= np_10; Q[10] <= nq_10; S10 <= sv_10[5:1]; end
     wire signed [WC-1:0] ip_11 = P[10];
     wire signed [WC-1:0] iq_11 = Q[10];
+    wire [4:0] sv_11 = S10;
     wire signed [WC-1:0] rq_11 = (iq_11 >>> 11) + $signed({1'b0, iq_11[10]});
     wire signed [WC-1:0] rp_11 = (ip_11 >>> 11) + $signed({1'b0, ip_11[10]});
-    wire signed [WC-1:0] np_11 = sg_11 ? (ip_11 - rq_11) : (ip_11 + rq_11);
-    wire signed [WC-1:0] nq_11 = sg_11 ? (iq_11 + rp_11) : (iq_11 - rp_11);
-    always @(posedge clk) if (en && 1'b1) begin P[11] <= np_11; Q[11] <= nq_11; end
-    wire [4:0] j0_12 = ph0 - 5'd16;
-    reg g0_12;
-    always @(*) begin
-        case (j0_12[4:1])
-            4'd0: g0_12 = 1'b0;
-            4'd1: g0_12 = 1'b0;
-            4'd2: g0_12 = 1'b0;
-            4'd3: g0_12 = 1'b1;
-            4'd4: g0_12 = 1'b0;
-            4'd5: g0_12 = 1'b1;
-            4'd6: g0_12 = 1'b0;
-            4'd7: g0_12 = 1'b1;
-            4'd8: g0_12 = 1'b0;
-            4'd9: g0_12 = 1'b1;
-            4'd10: g0_12 = 1'b1;
-            4'd11: g0_12 = 1'b1;
-            4'd12: g0_12 = 1'b0;
-            4'd13: g0_12 = 1'b0;
-            4'd14: g0_12 = 1'b1;
-            4'd15: g0_12 = 1'b1;
-            default: g0_12 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_12 = ph1 - 5'd16;
-    reg g1_12;
-    always @(*) begin
-        case (j1_12[4:1])
-            4'd0: g1_12 = 1'b0;
-            4'd1: g1_12 = 1'b0;
-            4'd2: g1_12 = 1'b0;
-            4'd3: g1_12 = 1'b0;
-            4'd4: g1_12 = 1'b0;
-            4'd5: g1_12 = 1'b1;
-            4'd6: g1_12 = 1'b1;
-            4'd7: g1_12 = 1'b0;
-            4'd8: g1_12 = 1'b0;
-            4'd9: g1_12 = 1'b0;
-            4'd10: g1_12 = 1'b1;
-            4'd11: g1_12 = 1'b0;
-            4'd12: g1_12 = 1'b1;
-            4'd13: g1_12 = 1'b0;
-            4'd14: g1_12 = 1'b0;
-            4'd15: g1_12 = 1'b1;
-            default: g1_12 = 1'b1;
-        endcase
-    end
-    wire o_12 = (ph0[0] == 1'b0);
-    wire sg_12 = o_12 ? g0_12 : g1_12;
+    wire signed [WC-1:0] np_11 = sv_11[0] ? (ip_11 - rq_11) : (ip_11 + rq_11);
+    wire signed [WC-1:0] nq_11 = sv_11[0] ? (iq_11 + rp_11) : (iq_11 - rp_11);
+    always @(posedge clk) if (en && 1'b1) begin P[11] <= np_11; Q[11] <= nq_11; S11 <= sv_11[4:1]; end
     wire signed [WC-1:0] ip_12 = P[11];
     wire signed [WC-1:0] iq_12 = Q[11];
+    wire [3:0] sv_12 = S11;
     wire signed [WC-1:0] rq_12 = (iq_12 >>> 12) + $signed({1'b0, iq_12[11]});
     wire signed [WC-1:0] rp_12 = (ip_12 >>> 12) + $signed({1'b0, ip_12[11]});
-    wire signed [WC-1:0] np_12 = sg_12 ? (ip_12 - rq_12) : (ip_12 + rq_12);
-    wire signed [WC-1:0] nq_12 = sg_12 ? (iq_12 + rp_12) : (iq_12 - rp_12);
-    always @(posedge clk) if (en && 1'b1) begin P[12] <= np_12; Q[12] <= nq_12; end
-    wire [4:0] j0_13 = ph0 - 5'd17;
-    reg g0_13;
-    always @(*) begin
-        case (j0_13[4:1])
-            4'd0: g0_13 = 1'b0;
-            4'd1: g0_13 = 1'b1;
-            4'd2: g0_13 = 1'b0;
-            4'd3: g0_13 = 1'b0;
-            4'd4: g0_13 = 1'b0;
-            4'd5: g0_13 = 1'b0;
-            4'd6: g0_13 = 1'b1;
-            4'd7: g0_13 = 1'b1;
-            4'd8: g0_13 = 1'b0;
-            4'd9: g0_13 = 1'b0;
-            4'd10: g0_13 = 1'b0;
-            4'd11: g0_13 = 1'b0;
-            4'd12: g0_13 = 1'b0;
-            4'd13: g0_13 = 1'b0;
-            4'd14: g0_13 = 1'b1;
-            4'd15: g0_13 = 1'b0;
-            default: g0_13 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_13 = ph1 - 5'd17;
-    reg g1_13;
-    always @(*) begin
-        case (j1_13[4:1])
-            4'd0: g1_13 = 1'b1;
-            4'd1: g1_13 = 1'b1;
-            4'd2: g1_13 = 1'b0;
-            4'd3: g1_13 = 1'b0;
-            4'd4: g1_13 = 1'b1;
-            4'd5: g1_13 = 1'b1;
-            4'd6: g1_13 = 1'b0;
-            4'd7: g1_13 = 1'b0;
-            4'd8: g1_13 = 1'b0;
-            4'd9: g1_13 = 1'b0;
-            4'd10: g1_13 = 1'b1;
-            4'd11: g1_13 = 1'b1;
-            4'd12: g1_13 = 1'b0;
-            4'd13: g1_13 = 1'b1;
-            4'd14: g1_13 = 1'b1;
-            4'd15: g1_13 = 1'b1;
-            default: g1_13 = 1'b1;
-        endcase
-    end
-    wire o_13 = (ph0[0] == 1'b1);
-    wire sg_13 = o_13 ? g0_13 : g1_13;
+    wire signed [WC-1:0] np_12 = sv_12[0] ? (ip_12 - rq_12) : (ip_12 + rq_12);
+    wire signed [WC-1:0] nq_12 = sv_12[0] ? (iq_12 + rp_12) : (iq_12 - rp_12);
+    always @(posedge clk) if (en && 1'b1) begin P[12] <= np_12; Q[12] <= nq_12; S12 <= sv_12[3:1]; end
     wire signed [WC-1:0] ip_13 = P[12];
     wire signed [WC-1:0] iq_13 = Q[12];
+    wire [2:0] sv_13 = S12;
     wire signed [WC-1:0] rq_13 = (iq_13 >>> 13) + $signed({1'b0, iq_13[12]});
     wire signed [WC-1:0] rp_13 = (ip_13 >>> 13) + $signed({1'b0, ip_13[12]});
-    wire signed [WC-1:0] np_13 = sg_13 ? (ip_13 - rq_13) : (ip_13 + rq_13);
-    wire signed [WC-1:0] nq_13 = sg_13 ? (iq_13 + rp_13) : (iq_13 - rp_13);
-    always @(posedge clk) if (en && 1'b1) begin P[13] <= np_13; Q[13] <= nq_13; end
-    wire [4:0] j0_14 = ph0 - 5'd18;
-    reg g0_14;
-    always @(*) begin
-        case (j0_14[4:1])
-            4'd0: g0_14 = 1'b1;
-            4'd1: g0_14 = 1'b1;
-            4'd2: g0_14 = 1'b0;
-            4'd3: g0_14 = 1'b1;
-            4'd4: g0_14 = 1'b0;
-            4'd5: g0_14 = 1'b1;
-            4'd6: g0_14 = 1'b1;
-            4'd7: g0_14 = 1'b1;
-            4'd8: g0_14 = 1'b1;
-            4'd9: g0_14 = 1'b1;
-            4'd10: g0_14 = 1'b0;
-            4'd11: g0_14 = 1'b0;
-            4'd12: g0_14 = 1'b0;
-            4'd13: g0_14 = 1'b0;
-            4'd14: g0_14 = 1'b1;
-            4'd15: g0_14 = 1'b1;
-            default: g0_14 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_14 = ph1 - 5'd18;
-    reg g1_14;
-    always @(*) begin
-        case (j1_14[4:1])
-            4'd0: g1_14 = 1'b0;
-            4'd1: g1_14 = 1'b1;
-            4'd2: g1_14 = 1'b1;
-            4'd3: g1_14 = 1'b0;
-            4'd4: g1_14 = 1'b0;
-            4'd5: g1_14 = 1'b0;
-            4'd6: g1_14 = 1'b0;
-            4'd7: g1_14 = 1'b0;
-            4'd8: g1_14 = 1'b0;
-            4'd9: g1_14 = 1'b1;
-            4'd10: g1_14 = 1'b1;
-            4'd11: g1_14 = 1'b1;
-            4'd12: g1_14 = 1'b1;
-            4'd13: g1_14 = 1'b1;
-            4'd14: g1_14 = 1'b0;
-            4'd15: g1_14 = 1'b0;
-            default: g1_14 = 1'b1;
-        endcase
-    end
-    wire o_14 = (ph0[0] == 1'b0);
-    wire sg_14 = o_14 ? g0_14 : g1_14;
+    wire signed [WC-1:0] np_13 = sv_13[0] ? (ip_13 - rq_13) : (ip_13 + rq_13);
+    wire signed [WC-1:0] nq_13 = sv_13[0] ? (iq_13 + rp_13) : (iq_13 - rp_13);
+    always @(posedge clk) if (en && 1'b1) begin P[13] <= np_13; Q[13] <= nq_13; S13 <= sv_13[2:1]; end
     wire signed [WC-1:0] ip_14 = P[13];
     wire signed [WC-1:0] iq_14 = Q[13];
+    wire [1:0] sv_14 = S13;
     wire signed [WC-1:0] rq_14 = (iq_14 >>> 14) + $signed({1'b0, iq_14[13]});
     wire signed [WC-1:0] rp_14 = (ip_14 >>> 14) + $signed({1'b0, ip_14[13]});
-    wire signed [WC-1:0] np_14 = sg_14 ? (ip_14 - rq_14) : (ip_14 + rq_14);
-    wire signed [WC-1:0] nq_14 = sg_14 ? (iq_14 + rp_14) : (iq_14 - rp_14);
-    always @(posedge clk) if (en && 1'b1) begin P[14] <= np_14; Q[14] <= nq_14; end
-    wire [4:0] j0_15 = ph0 - 5'd19;
-    reg g0_15;
-    always @(*) begin
-        case (j0_15[4:1])
-            4'd0: g0_15 = 1'b1;
-            4'd1: g0_15 = 1'b1;
-            4'd2: g0_15 = 1'b0;
-            4'd3: g0_15 = 1'b1;
-            4'd4: g0_15 = 1'b0;
-            4'd5: g0_15 = 1'b1;
-            4'd6: g0_15 = 1'b0;
-            4'd7: g0_15 = 1'b1;
-            4'd8: g0_15 = 1'b1;
-            4'd9: g0_15 = 1'b1;
-            4'd10: g0_15 = 1'b1;
-            4'd11: g0_15 = 1'b0;
-            4'd12: g0_15 = 1'b0;
-            4'd13: g0_15 = 1'b0;
-            4'd14: g0_15 = 1'b1;
-            4'd15: g0_15 = 1'b1;
-            default: g0_15 = 1'b1;
-        endcase
-    end
-    wire [4:0] j1_15 = ph1 - 5'd19;
-    reg g1_15;
-    always @(*) begin
-        case (j1_15[4:1])
-            4'd0: g1_15 = 1'b1;
-            4'd1: g1_15 = 1'b1;
-            4'd2: g1_15 = 1'b1;
-            4'd3: g1_15 = 1'b1;
-            4'd4: g1_15 = 1'b0;
-            4'd5: g1_15 = 1'b1;
-            4'd6: g1_15 = 1'b0;
-            4'd7: g1_15 = 1'b1;
-            4'd8: g1_15 = 1'b0;
-            4'd9: g1_15 = 1'b0;
-            4'd10: g1_15 = 1'b0;
-            4'd11: g1_15 = 1'b0;
-            4'd12: g1_15 = 1'b0;
-            4'd13: g1_15 = 1'b0;
-            4'd14: g1_15 = 1'b0;
-            4'd15: g1_15 = 1'b0;
-            default: g1_15 = 1'b1;
-        endcase
-    end
-    wire o_15 = (ph0[0] == 1'b1);
-    wire sg_15 = o_15 ? g0_15 : g1_15;
+    wire signed [WC-1:0] np_14 = sv_14[0] ? (ip_14 - rq_14) : (ip_14 + rq_14);
+    wire signed [WC-1:0] nq_14 = sv_14[0] ? (iq_14 + rp_14) : (iq_14 - rp_14);
+    always @(posedge clk) if (en && 1'b1) begin P[14] <= np_14; Q[14] <= nq_14; S14 <= sv_14[1:1]; end
     wire signed [WC-1:0] ip_15 = P[14];
     wire signed [WC-1:0] iq_15 = Q[14];
-    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[14]});
-    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[14]});
-    wire signed [WC-1:0] np_15 = sg_15 ? (ip_15 - rq_15) : (ip_15 + rq_15);
-    wire signed [WC-1:0] nq_15 = sg_15 ? (iq_15 + rp_15) : (iq_15 - rp_15);
+    wire [0:0] sv_15 = S14;
+    wire signed [WC-1:0] rq_15 = (iq_15 >>> 15) + $signed({1'b0, iq_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] rp_15 = (ip_15 >>> 15) + $signed({1'b0, ip_15[(14 < WC) ? 14 : WC - 1]});
+    wire signed [WC-1:0] np_15 = sv_15[0] ? (ip_15 - rq_15) : (ip_15 + rq_15);
+    wire signed [WC-1:0] nq_15 = sv_15[0] ? (iq_15 + rp_15) : (iq_15 - rp_15);
     always @(posedge clk) if (en && 1'b1) begin P[15] <= np_15; Q[15] <= nq_15; end
     assign sp = P[15];
     assign sq = Q[15];
@@ -2958,7 +1822,7 @@ module pdct64_fine_dct4_32 #(parameter W = 12) (
     pdct64_fine_dct4_32_e7 #(.W(W)) u7 (.clk(clk), .rst(rst), .en(en), .x(w6), .y(w7));
     pdct64_fine_dct4_32_e8 #(.W(W)) u8 (.clk(clk), .en(en), .x(w7), .y(w8));
     pdct64_fine_dct4_32_e9 #(.W(W)) u9 (.clk(clk), .rst(rst), .en(en), .x(w8), .y(w9), .ph(ph9), .hp(hp9), .ou(ou9), .sp(sp9), .sq(sq9));
-    pdct64_fine_dct4_32_c0 #(.W(W)) uc0 (.clk(clk), .en(en), .ph0(ph2), .p0(hp2), .q0(ou2), .ph1(ph9), .p1(hp9), .q1(ou9), .sp(sp2), .sq(sq2));
+    pdct64_fine_dct4_32_c0 #(.W(W)) uc0 (.clk(clk), .rst(rst), .en(en), .ph0(ph2), .p0(hp2), .q0(ou2), .ph1(ph9), .p1(hp9), .q1(ou9), .sp(sp2), .sq(sq2));
     assign sp9 = sp2;
     assign sq9 = sq2;
     assign y = w9;

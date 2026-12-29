@@ -409,68 +409,79 @@ endmodule
         return {"PB": PB, "WC": ex["micro"]}
 
     def cordic(self, name: str, c, clients) -> None:
-        """Micro-rotation pipeline for one or two table units (``clients``: (instance, element))."""
+        """Micro-rotation pipeline for one or two table units (``clients``: (instance, element)).
+        Stage 0 reads the pair's direction bits from its unit's ROM; they travel with the pair."""
         n = c.n
         xs = [self.trot_extra(el.u) for _, el in clients]
         if len(set(xs)) != 1:
             raise ValueError("clients of one pipeline need the same word length")
-        ports, sig = [], []
+        ports, roms = [], []
         for idx, (inst, el) in enumerate(clients):
             PB = clog2(el.period)
             ports += [f"    input  wire [{PB - 1}:0]          ph{idx},",
                       f"    input  wire signed [W+{xs[0] - 1}:0] p{idx},",
                       f"    input  wire signed [W+{xs[0] - 1}:0] q{idx},"]
-        body = []
-        for s in range(n):
-            sh = c.shifts[s]
-            sel = []
-            for idx, (inst, el) in enumerate(clients):
-                PB = clog2(el.period)
-                ent = el.u.entries
-                rom = "\n".join(
-                    f"            {PB - 1}'d{k}: g{idx}_{s} = 1'b{1 if (en.kind != ROT or en.sigma[s] > 0) else 0};"
-                    for k, en in enumerate(ent))
-                body.append(f"""    wire [{PB - 1}:0] j{idx}_{s} = ph{idx} - {PB}'d{(4 + s) % el.period};
-    reg g{idx}_{s};
+            rows = []
+            for k, en in enumerate(el.u.entries):
+                bits = [1 if (en.kind != ROT or sg > 0) else 0 for sg in (en.sigma if en.sigma else (1,) * n)]
+                v = sum(b << i for i, b in enumerate(bits))
+                rows.append(f"            {PB - 1}'d{k}: v{idx} = {n}'h{v:0{(n + 3) // 4}x};")
+            roms.append(f"""    wire [{PB - 1}:0] j{idx} = ph{idx} - {PB}'d4;
+    reg [{n - 1}:0] v{idx};
     always @(*) begin
-        case (j{idx}_{s}[{PB - 1}:1])
-{rom}
-            default: g{idx}_{s} = 1'b1;
+        case (j{idx}[{PB - 1}:1])
+{chr(10).join(rows)}
+            default: v{idx} = {{{n}{{1'b1}}}};
         endcase
     end""")
-            if len(clients) == 2:
-                own = f"(ph0[0] == 1'b{s & 1})"
-                body.append(f"    wire o_{s} = {own};")
-                body.append(f"    wire sg_{s} = o_{s} ? g0_{s} : g1_{s};")
-                if s == 0:
-                    body.append("    wire signed [WC-1:0] ip_0 = o_0 ? p0 : p1;")
-                    body.append("    wire signed [WC-1:0] iq_0 = o_0 ? q0 : q1;")
-                ld = "1'b1"
-            else:
-                body.append(f"    wire o_{s} = (ph0[0] == 1'b{s & 1});")
-                body.append(f"    wire sg_{s} = g0_{s};")
-                if s == 0:
-                    body.append("    wire signed [WC-1:0] ip_0 = p0;")
-                    body.append("    wire signed [WC-1:0] iq_0 = q0;")
-                ld = f"o_{s}"
-            if s > 0:
-                body.append(f"    wire signed [WC-1:0] ip_{s} = P[{s - 1}];")
-                body.append(f"    wire signed [WC-1:0] iq_{s} = Q[{s - 1}];")
+        body = []
+        if len(clients) == 2:
+            body += ["    wire o0 = ~ph0[0];                       // client 0 owns stage 0 on its even phases",
+                     "    wire signed [WC-1:0] ip_0 = o0 ? p0 : p1;",
+                     "    wire signed [WC-1:0] iq_0 = o0 ? q0 : q1;",
+                     f"    wire [{n - 1}:0] sv_0 = o0 ? v0 : v1;"]
+            ld = ["1'b1"] * n
+        else:
+            body += ["    wire o0 = ~ph0[0];",
+                     "    wire signed [WC-1:0] ip_0 = p0;",
+                     "    wire signed [WC-1:0] iq_0 = q0;",
+                     f"    wire [{n - 1}:0] sv_0 = v0;"]
+            ld = ["o0"] + [f"vl[{s - 1}]" for s in range(1, n)]
+        for st in range(n):
+            sh = c.shifts[st]
+            if st > 0:
+                body.append(f"    wire signed [WC-1:0] ip_{st} = P[{st - 1}];")
+                body.append(f"    wire signed [WC-1:0] iq_{st} = Q[{st - 1}];")
+                body.append(f"    wire [{n - 1 - st}:0] sv_{st} = S{st - 1};")
             if sh == 0:
-                rq, rp = f"iq_{s}", f"ip_{s}"
-                body.append(f"    wire signed [WC-1:0] np_{s} = sg_{s} ? (ip_{s} - iq_{s}) : (ip_{s} + iq_{s});")
-                body.append(f"    wire signed [WC-1:0] nq_{s} = sg_{s} ? (iq_{s} + ip_{s}) : (iq_{s} - ip_{s});")
+                body.append(f"    wire signed [WC-1:0] np_{st} = sv_{st}[0] ? (ip_{st} - iq_{st}) : (ip_{st} + iq_{st});")
+                body.append(f"    wire signed [WC-1:0] nq_{st} = sv_{st}[0] ? (iq_{st} + ip_{st}) : (iq_{st} - ip_{st});")
             else:
-                body.append(f"    wire signed [WC-1:0] rq_{s} = (iq_{s} >>> {sh}) + $signed({{1'b0, iq_{s}[{sh - 1}]}});")
-                body.append(f"    wire signed [WC-1:0] rp_{s} = (ip_{s} >>> {sh}) + $signed({{1'b0, ip_{s}[{sh - 1}]}});")
-                body.append(f"    wire signed [WC-1:0] np_{s} = sg_{s} ? (ip_{s} - rq_{s}) : (ip_{s} + rq_{s});")
-                body.append(f"    wire signed [WC-1:0] nq_{s} = sg_{s} ? (iq_{s} + rp_{s}) : (iq_{s} - rp_{s});")
-            body.append(f"    always @(posedge clk) if (en && {ld}) begin P[{s}] <= np_{s}; Q[{s}] <= nq_{s}; end")
+                last = f"{sh - 1}"                       # the last bit shifted out; beyond the word it is the sign
+                if sh - 1 >= 8 + xs[0]:
+                    last = f"({sh - 1} < WC) ? {sh - 1} : WC - 1"
+                body.append(f"    wire signed [WC-1:0] rq_{st} = (iq_{st} >>> {sh}) + $signed({{1'b0, iq_{st}[{last}]}});")
+                body.append(f"    wire signed [WC-1:0] rp_{st} = (ip_{st} >>> {sh}) + $signed({{1'b0, ip_{st}[{last}]}});")
+                body.append(f"    wire signed [WC-1:0] np_{st} = sv_{st}[0] ? (ip_{st} - rq_{st}) : (ip_{st} + rq_{st});")
+                body.append(f"    wire signed [WC-1:0] nq_{st} = sv_{st}[0] ? (iq_{st} + rp_{st}) : (iq_{st} - rp_{st});")
+            carry = f" S{st} <= sv_{st}[{n - 1 - st}:1];" if st < n - 1 else ""
+            body.append(f"    always @(posedge clk) if (en && {ld[st]}) begin P[{st}] <= np_{st}; Q[{st}] <= nq_{st};{carry} end")
+        decl = [f"    reg [{n - 2 - st}:0] S{st};" for st in range(n - 1)]
+        vl = ""
+        if len(clients) == 1:
+            vl = f"""
+    reg [{n - 2}:0] vl;                       // stage s holds a pair (one client: loads only then)
+    always @(posedge clk) begin
+        if (rst) vl <= 0;
+        else if (en) vl <= {{vl[{n - 3}:0], o0}};
+    end""" if n > 2 else ""
         self.mods.append(f"""// Micro-rotation pipeline: {n} stages, shifts {', '.join(map(str, c.shifts))}; {'shared by two table units whose pairs arrive on opposite clock parities' if len(clients) == 2 else 'one table unit (a stage loads only when a pair reaches it)'}.
-// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1 from the owner's direction ROM;
+// Stage 0 reads the n direction bits of the pair from its unit's ROM; they travel with the pair.
+// Stage s: P <- P - g rnd(Q, s), Q <- Q + g rnd(P, s), g = +-1;
 // rnd(z, s) = (z >>> s) + z[s-1] (the carry-in of the stage adder).
 module {name} #(parameter W = 12) (
     input  wire                 clk,
+    input  wire                 rst,
     input  wire                 en,
 {chr(10).join(ports)}
     output wire signed [W+{xs[0] - 1}:0] sp,
@@ -479,6 +490,8 @@ module {name} #(parameter W = 12) (
     localparam WC = W + {xs[0]};
     reg signed [WC-1:0] P [0:{n - 1}];
     reg signed [WC-1:0] Q [0:{n - 1}];
+{chr(10).join(decl)}
+{chr(10).join(roms)}{vl}
 {chr(10).join(body)}
     assign sp = P[{n - 1}];
     assign sq = Q[{n - 1}];
@@ -547,7 +560,7 @@ endmodule
             for idx, (i, el) in enumerate(clients):
                 if idx == 0:
                     outs.append(f".sp(sp{i}), .sq(sq{i})")
-            inst.append(f"    {cn} #(.W(W)) uc{ci} (.clk(clk), .en(en), {', '.join(conns)}, {outs[0]});")
+            inst.append(f"    {cn} #(.W(W)) uc{ci} (.clk(clk), .rst(rst), .en(en), {', '.join(conns)}, {outs[0]});")
             for idx, (i, el) in enumerate(clients[1:], start=1):
                 inst.append(f"    assign sp{i} = sp{first};")
                 inst.append(f"    assign sq{i} = sq{first};")
@@ -685,12 +698,12 @@ module {T} #(
     output reg  signed [W-1:0]         out_data,
     output reg  [{KB - 1}:0]                 out_index
 );
-    localparam F       = W - B_IN - 1;
-    localparam ALIGN   = F - F_IN;
+    localparam LEFT    = (W >= B_IN + F_IN + 1) ? 1 : 0;      // positive numbers only: see pdct8_core
+    localparam ALIGN   = LEFT ? W - (B_IN + F_IN + 1) : 0;
     localparam LATENCY = {LAT};
 
     wire signed [W-1:0] x;
-    generate if (ALIGN >= 0) begin : g_left
+    generate if (LEFT) begin : g_left
         assign x = in_data <<< ALIGN;
     end else begin : g_right
         wire signed [B_IN+F_IN-1:0] h = {{in_data[B_IN+F_IN-1], in_data[B_IN+F_IN-1:2],

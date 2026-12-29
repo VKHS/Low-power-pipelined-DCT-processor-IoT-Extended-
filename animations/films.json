@@ -1,0 +1,30 @@
+{
+ "01_one_inside_the_next": {
+  "seconds": 12,
+  "source_sha256": "6e20cd474bcdcbdc22dfbbe6727cc688bf12f687c5f18433e30e6e93e20d7bbd"
+ },
+ "02_four_folds": {
+  "seconds": 12,
+  "source_sha256": "0783af13e2736af4c9569cf5f0a8fbebc4a4ef221d51fc4191b0de57f950b223"
+ },
+ "03_eight_seats": {
+  "seconds": 13,
+  "source_sha256": "f7b16895e5150a856f3d09e2eea396fcf80f8d4c414d65b606fb60eccf39c36b"
+ },
+ "04_thirty_two_angles": {
+  "seconds": 11,
+  "source_sha256": "ffb1daa7ebf47b33c2b068fc1691adfd619b1ba9de82a6a12bd2ca9734d66e1b"
+ },
+ "05_two_units_one_pipeline": {
+  "seconds": 12,
+  "source_sha256": "2f8715fde238b55f0727702c2f4064bc77b8a23d6f5d12bd91c4a36f5f4dc0e4"
+ },
+ "06_every_register": {
+  "seconds": 10,
+  "source_sha256": "c1e81988feeeabe5430f25b916e05b4029097090987882acf146e32b6f9e9bd9"
+ },
+ "07_larger_blocks": {
+  "seconds": 11,
+  "source_sha256": "838928b43ce00491c56fb10f9d4dcd25df64bf132e7be9ecffdfc6003d667c90"
+ }
+}

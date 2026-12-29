@@ -3,10 +3,14 @@
 ``collect`` runs every experiment of ``analysis``, the second-route cross-checks and the fault
 controls, and states the claims with their basis:
 
-    built    computed here from the bit-accurate and cycle-accurate models and the vectors
-    ci       established by a CI job outside Python (Icarus, g++ C simulation, Octave)
-    paper    quoted from the paper, not re-measured here
-    pending  not measured yet
+    built      computed here from the bit-accurate and cycle-accurate models and the vectors
+    local      checked outside Python on the build machine (scripts/run_rtl_vsim.py: the RTL in
+               the repository's Verilog simulator; scripts/run_hls_csim.py: g++ C simulation)
+    ci         established by a CI job (Icarus Verilog, official ap_int headers, Octave)
+    pending    configured but not yet run (the CI jobs of this repository)
+    paper      quoted from the paper, not re-measured here
+    projected  estimated by ``projection`` from the paper's measurements and this repository's
+               inventory, timing and switching counts: not measured
 
 Freshness: ``meta.source`` is the digest of python/pdct/*.py and vectors/*; a test fails when
 the committed evidence.json was built from other sources.
@@ -24,11 +28,13 @@ from pathlib import Path
 import numpy as np
 
 from . import analysis as A
-from . import core8, core16, dct2d, emit, flowgraph, pipeline2d, pipeline8, reference, rotator
+from . import core8, core16, dct2d, dct4, emit, flowgraph, pipeline2d, pipeline8, reference, rotator
+from . import scalable, stream, trot
 from .core8 import Config
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = 1
+SCHEMA = 2
+STREAM_KINDS = ("dct16", "dct32", "dct64", "dct128")
 
 CITATION = {
     "authors": "AbdolVahab Khalili Sadaghiani, Behjat Forouzandeh",
@@ -146,6 +152,8 @@ def _functional(e: dict, x: np.ndarray) -> np.ndarray:
         return core8.dct8_fixed(x, Config(w=e["w"], mode=e["mode"]))
     if e["kind"] == "dct16":
         return core16.dct16_fixed(x, Config(w=e["w"], mode=e["mode"]))
+    if e["kind"] in STREAM_KINDS:
+        return scalable.dct_fixed(x, e["n"], Config(w=e["w"], mode=e["mode"]))
     b = x.reshape(len(x), 8, 8)
     return np.swapaxes(dct2d.dct2d_fixed(b, e["w"], e["mode"], 8), -1, -2).reshape(len(x), 64)
 
@@ -157,6 +165,9 @@ def _cycle(e: dict, x: np.ndarray) -> np.ndarray:
     if e["kind"] == "dct2d8":
         res = pipeline2d.run_blocks(x.reshape(len(x), 8, 8).tolist(), e["w"], e["mode"])
         return np.swapaxes(np.array(res), -1, -2).reshape(len(x), 64)
+    if e["kind"] in STREAM_KINDS:
+        out, _ = stream.run_frames(x.tolist(), e["n"], Config(w=e["w"], mode=e["mode"]))
+        return np.array(out)
     return None
 
 
@@ -264,6 +275,109 @@ def controls(root: Path = ROOT) -> list[dict]:
     s1 = list(pipeline8.S1_OUT)
     s1[0] = "R1"
     run("stage 1 sends x\u20327 in the slot of x\u20320 (register R1 instead of R2)", "cycle model", cyc("S1_OUT", tuple(s1)))
+    out.extend(controls_long(man, data, failing))
+    return out
+
+
+@contextmanager
+def _plan_patch(fn):
+    """Replace dct4.plan by fn(original plan) for the duration (functional and cycle models)."""
+    orig = dct4.plan
+
+    def patched(N, mode):
+        return fn(orig(N, mode))
+    with _patched(dct4, "plan", patched):
+        stream._TIMING.clear()
+        try:
+            yield
+        finally:
+            stream._TIMING.clear()
+
+
+def controls_long(man, data, failing) -> list[dict]:
+    """Faults in the units of the 32-, 64- and 128-point processors."""
+    from dataclasses import replace
+    out = []
+
+    def run(fault, layer, fn):
+        bad = failing(fn)
+        out.append({"fault": fault, "layer": layer, "failing": bad, "detected": len(bad) > 0})
+
+    def func_only(e, x):
+        return _functional(e, x) if e["kind"] in STREAM_KINDS[1:] else None
+
+    def cyc_only(e, x):
+        return _cycle(e, x) if e["kind"] in STREAM_KINDS else None
+
+    def flip_sigma(pl):
+        u = pl.unit_a
+        ent = list(u.entries)
+        e1 = ent[1]
+        ent[1] = replace(e1, sigma=(-e1.sigma[0],) + e1.sigma[1:])
+        return replace(pl, unit_a=replace(u, entries=tuple(ent)))
+
+    def fn_sigma(e, x):
+        with _plan_patch(flip_sigma):
+            return func_only(e, x)
+    run("table unit A: the first direction bit of entry 1 inverted", "constants", fn_sigma)
+
+    def swap_post(pl):
+        pl_ = list(pl.post_l)
+        pl_[1], pl_[2] = pl_[2], pl_[1]
+        return replace(pl, post_l=tuple(pl_))
+
+    def fn_post(e, x):
+        with _plan_patch(swap_post):
+            return func_only(e, x)
+    run("table unit P: two output positions exchanged", "constants", fn_post)
+
+    def fn_floor(e, x):
+        with _patched(trot, "rnd", lambda z, s: z >> s):
+            return func_only(e, x)
+    run("micro-rotations truncate the shifted word instead of rounding it (no carry-in)", "rounding", fn_floor)
+
+    def fn_jrot(e, x):
+        orig = dct4.p4_apply
+        with _patched(dct4, "p4_apply", lambda a, b, k, t: orig(a, b, dct4.P4_ROT if k == dct4.P4_JROT else k, t)):
+            return func_only(e, x)
+    run("W8 twiddle e^(j 3pi/4) applied as e^(j pi/4)", "constants", fn_jrot)
+
+    def fn_fft_trunc(e, x):
+        with _patched(dct4, "rno", lambda z, s: z >> s):
+            return func_only(e, x)
+    run("FFT butterflies and stage A truncate instead of von Neumann rounding", "rounding", fn_fft_trunc)
+
+    def fn_rev(e, x):
+        with _patched(stream, "reversed_mode8", lambda mode: rotator.MODES[mode]):
+            return cyc_only(e, x)
+    run("8-point leaf keeps the scale-down signs of a natural frame (its input is reversed)", "cycle model", fn_rev)
+
+    def fn_fold(e, x):
+        orig = stream.Fold.__init__
+
+        def init(self, M, rev):
+            orig(self, M, False)
+        with _patched(stream.Fold, "__init__", init):
+            return cyc_only(e, x)
+    run("stage 1 of a reversed frame keeps the subtraction order", "cycle model", fn_fold)
+
+    def fn_owner(e, x):
+        def owner(self, s):
+            return self.clients[0]
+        with _patched(stream.Cordic, "owner", owner):
+            return cyc_only(e, x)
+    run("shared micro-rotation pipeline: every stage uses the first unit's directions", "cycle model", fn_owner)
+
+    def fn_banks(e, x):
+        orig = stream.StreamProcessor.__init__
+
+        def init(self, M, cfg):
+            orig(self, M, cfg)
+            self.B = max(1, self.B - 1)
+            self.mem = [0] * (self.B * M)
+        with _patched(stream.StreamProcessor, "__init__", init):
+            return cyc_only(e, x)
+    run("output memory with one frame fewer", "cycle model", fn_banks)
     return out
 
 
@@ -291,8 +405,19 @@ def cross_checks(root: Path = ROOT) -> list[dict]:
         c_ok = c is None or np.array_equal(c, yout)
         add(f"vec:{name}", f"{name}: bit-accurate model{' and cycle model' if c is not None else ''} reproduce the committed outputs",
             f_ok and c_ok, f"{len(xin)} frames")
-    add("emit", "generated RTL, HLS and MATLAB constant files equal a fresh run", emit.stale(root) == [],
-        ", ".join(emit.stale(root)) or "4 files")
+    rng = np.random.default_rng(4)
+    worst = 0.0
+    for N in (16, 32, 64):
+        d = rng.uniform(-200, 200, (50, N))
+        k = np.arange(N)
+        ref = np.array([[math.sqrt(2) / N * sum(v[i] * math.cos(math.pi * (2 * i + 1) * (2 * kk + 1) / (4 * N))
+                                                for i in range(N)) for kk in k] for v in d])
+        y = np.array(dct4.dct4_fixed([(d[:, i] * (1 << 20)).astype(np.int64) for i in range(N)], N, "fine")).T / (1 << 20)
+        worst = max(worst, float(np.abs(y - ref).max()))
+    add("dct4", "the DCT-IV units (fine constants, 20 fraction bits) equal sqrt2/N times the DCT-IV definition",
+        worst < 0.02, f"max difference {worst:.1e} on inputs up to 200")
+    add("emit", "generated RTL, HLS and MATLAB files equal a fresh run", emit.stale(root) == [],
+        ", ".join(emit.stale(root)) or f"{len(emit.FILES)} files")
     return out
 
 
@@ -306,133 +431,194 @@ def _row(rows, **kw):
     return next(r for r in rows if all(r.get(k) == v for k, v in kw.items()))
 
 
+def _fmt(v, nd=0):
+    return f"{v:,.{nd}f}"
+
+
 def claims(d: dict) -> list[dict]:
     acc = d["accuracy_1d"]["rows"]
-    s = lambda n, m, w: _row(acc, n=n, mode=m, w=w)["sqnr"]
-    ovf = d["overflow"]["rows"]
+    sq = lambda n, m, w: _row(acc, n=n, mode=m, w=w)["sqnr"]          # noqa: E731
+    tm = {(r["n"], r["mode"]): r for r in d["timing"]}
+    rs = d["range_scan"]["rows"]
     ph = d["photos"]["rows"]
-    lad = d["ladder"]["rows"]
     comp = d["compression"]["rows"]
-    tog = d["implementation"]["toggles"]["rows"]
-    note = {r["k"]: r for r in d["constants"]["fig6_note"]}
-    cpaper = {r["k"]: r for r in d["constants"]["paper"]["rotations"]}
+    lad = d["ladder"]["rows"]
+    sw = d["switching"]["rows"]
+    pj = d["fpga"]["rows"]
+    vec = d["vectors"]["sets"]
+    ctrl = d["controls"]
+    units = d["table_units"]
+    rc = {r["n"]: r for r in d["rotation_counts"]}
+    area = d["area"]
+    small = [_row(area["rows"], n=m, mode="paper", w=8) for m in (16, 32, 64, 128)]
+
+    def pooled(rows):
+        mse = [0.0 if r["exact"] else 255.0 ** 2 / 10 ** (r["psnr"] / 10) for r in rows]
+        m = sum(mse) / len(mse)
+        return math.inf if m == 0 else 10 * math.log10(255.0 ** 2 / m)
 
     def mean(rows, key):
-        v = [r[key] for r in rows]
-        return sum(v) / len(v)
+        v = [r[key] for r in rows if r.get(key) is not None]
+        return sum(v) / len(v) if v else float("nan")
 
-    ssim8 = [mean([r for r in ph if r["n"] == 8 and r["mode"] == "paper" and r["w"] == w], "ssim") for w in A.WS_IMG]
-    ssim16 = [mean([r for r in ph if r["n"] == 16 and r["mode"] == "paper" and r["w"] == w], "ssim") for w in A.WS_IMG]
-    n_img = len(d["photos"]["images"])
-    sizes = sorted({tuple(i["shape"]) for i in d["photos"]["images"]}, key=lambda t: t[0] * t[1])
-    hd = _row(lad, source="retina", size="1080p", n=8, w=12)
-    f8 = A.PAPER["table3"]["Proposed"][5]
-    gap = max(abs(r["psnr_hw"] - r["psnr_float"]) for r in comp)
-    t12 = [r for r in tog if r["w"] == 12 and r["mode"] == "paper"]
-    tphoto = _row(t12, input="photo rows (camera)")
-    trand = _row(t12, input="uniform random")
-    st4 = tphoto["per_stage"]["4"] / tphoto["total"]
-    vec = d["vectors"]["sets"]
-    stream_sets = [n for n, e in vec.items() if e["kind"] in ("dct8", "dct2d8")]
-    plateau = next(w for w in A.WS if s(8, "paper", 16) - s(8, "paper", w) < 0.1)
-    rot = lambda m, key: max(abs(r[key]) for r in d["constants"][m]["rotations"])     # noqa: E731
-    fine_ang, fine_gain = rot("fine", "angle_err_rad"), rot("fine", "gain_err")
-    paper_ang, paper_gain = rot("paper", "angle_err_rad"), rot("paper", "gain_err")
-    ctrl = d["controls"]
+    def mean_psnr(n, w, mode="paper"):
+        rows = [r for r in ph if r["n"] == n and r["w"] == w and r["mode"] == mode]
+        return mean(rows, "psnr"), mean(rows, "ssim")
+
+    def pooled_psnr(n, w, mode="paper"):
+        return pooled(r for r in ph if r["n"] == n and r["w"] == w and r["mode"] == mode)
+
+    stream_sets = [n for n, e in vec.items() if e["kind"] in STREAM_KINDS]
+    long_sets = [n for n, e in vec.items() if e["kind"] in STREAM_KINDS[1:]]
+    p = {r["M"]: r for r in pj if r["mode"] == "paper" and r["w"] == 8}
+    worst_fill = max(r["max_fill"] for r in rs)
+    inner = max(v for r in rs for k, v in r["fill_by_class"].items() if not k.startswith("word") and k != "fold")
+    ua = {m: max(abs(u["max_angle_err"]) for u in units if u["mode"] == m) for m in ("paper", "fine")}
+    ug = {m: max(abs(u["gain_err"]) for u in units if u["mode"] == m) for m in ("paper", "fine")}
+    hd = {n: _row(lad, source="retina", size="1080p", n=n, w=12) for n in (8, 32, 128)}
+    gap = {(n, w): max(abs(r[f"psnr_w{w}"] - r["psnr_float"]) for r in comp if r["n"] == n)
+           for n in (8, 16, 32, 64, 128) for w in (12, 16)}
+    s_photo = {r["n"]: r for r in sw if r["input"].startswith("photo") and r["mode"] == "paper" and r["w"] == 8}
+    target = pooled_psnr(8, 12)
+    w_needed = {n: next((w for w in A.WS_PHOTO if pooled_psnr(n, w, "fine") >= target), None) for n in A.SIZES}
+    exact_from = {n: next((w for w in A.WS_PHOTO if pooled_psnr(n, w, "fine") == math.inf), None) for n in A.SIZES}
+    cap = {n: pooled_psnr(n, max(A.WS_PHOTO)) for n in A.SIZES}
     return [
-        {"id": "C1", "basis": "built",
-         "claim": "The 8-point pipeline takes one sample per clock in natural order and returns X0 ... X7 in natural order, "
-                  f"{pipeline8.LATENCY} enabled clocks after x0, frame after frame.",
-         "evidence": f"cycle model = bit-accurate model on every 8-point vector set ({sum(1 for n in vec if n.startswith('p8'))} sets, "
-                     "with and without paused input); register plan of 40 W-bit words plus the rotation unit's PA and PB",
-         "reproduce": "pytest python/tests/test_pipeline8.py"},
-        {"id": "C2", "basis": "built",
-         "claim": "No word between the stages leaves its W bits, for W = 8 ... 16, both constant sets, 8 and 16 points; "
-                  "the tightest node reaches the limit exactly.",
-         "evidence": f"{len(ovf)} configurations, {sum(r['failures'] for r in ovf)} failures on near-corner and random inputs; "
-                     f"largest fill {max(r['max_fill'] for r in ovf):.3f}. The 16-point stage-5 sums before the \u221a2/2 "
-                     f"scaling need one more bit (fill up to {max(r['stage5_internal_fill'] or 0 for r in ovf):.3f}).",
-         "reproduce": "pytest python/tests/test_core8.py -k range"},
-        {"id": "C3", "basis": "built",
-         "claim": f"With the constants of the paper the 1-D SQNR is {s(8, 'paper', 8):.1f} dB at W = 8 and levels off at "
-                  f"{s(8, 'paper', 16):.1f} dB from W = {plateau} on; the 0.1011\u2082 scaling of x\u20334 and x\u20337 sets that level "
-                  f"({d['ss2_limit']['exact']:.1f} dB with \u221a2/2 exact).",
-         "evidence": "accuracy_1d: 20 000 random 8-bit frames against the double-precision DCT",
+        {"id": "E1", "basis": "built",
+         "claim": "The streaming 16-, 32-, 64- and 128-point processors take one sample per clock in natural order and return "
+                  "X0 ... X(M-1) in natural order, frame after frame, the input may pause on any clock; first coefficient "
+                  + ", ".join(f"{tm[(m, 'paper')]['latency']}" for m in (16, 32, 64, 128))
+                  + " enabled clocks after x0 (paper's constants; fine constants "
+                  + ", ".join(f"{tm[(m, 'fine')]['latency']}" for m in (16, 32, 64, 128)) + ").",
+         "evidence": f"cycle model = bit-accurate model on {len(stream_sets)} streamed vector sets with paused clocks; "
+                     "the schedule (write clock of every coefficient) is periodic from frame to frame",
+         "reproduce": "pytest python/tests/test_stream.py"},
+        {"id": "E2", "basis": "built",
+         "claim": "The M-point processor is stage 1, the M/2-point processor on s/2 and a DCT-IV unit of M/2 points; its outputs "
+                  "are the orthonormal DCT divided by sqrt(M/4). With the paper's constants the 1-D SQNR is "
+                  + ", ".join(f"{sq(m, 'paper', 12):.1f}" for m in (32, 64, 128)) + " dB at W = 12 and "
+                  + ", ".join(f"{sq(m, 'paper', 8):.1f}" for m in (32, 64, 128)) + " dB at W = 8 (32, 64, 128 points); "
+                  "with the fine constants " + ", ".join(f"{sq(m, 'fine', 16):.1f}" for m in (32, 64, 128)) + " dB at W = 16.",
+         "evidence": "accuracy_1d: 160 000 uniform random 8-bit samples per size against the double-precision DCT",
          "reproduce": "python3 -m pdct info"},
-        {"id": "C4", "basis": "built",
-         "claim": f"The same datapath with finer constants reaches {s(8, 'fine', 16):.1f} dB (8-point) and "
-                  f"{s(16, 'fine', 16):.1f} dB (16-point) at W = 16.",
-         "evidence": f"accuracy_1d, mode fine: angle errors up to {fine_ang:.1e} rad, gain errors up to {fine_gain:.1e} "
-                     "(paper's constants: up to "
-                     f"{paper_ang:.1e} rad and {paper_gain:.1e})",
+        {"id": "E3", "basis": "built",
+         "claim": f"No word of the 32-, 64- and 128-point processors leaves its register, for W = 8, 10, 12, 16 and both constant "
+                  f"sets: the fullest are the stage-1 differences ({worst_fill:.4f} of the range, the input range itself); "
+                  f"inside the DCT-IV units at most {inner:.4f}.",
+         "evidence": f"range_scan: every node driven to its maximum and minimum by the sign pattern of its exact linear "
+                     f"coefficients, plus random and random extreme frames ({sum(r['inputs'] for r in rs if r['w'] == 8):,} "
+                     "frames per word length)",
+         "reproduce": "pytest python/tests/test_dct4.py -k range"},
+        {"id": "E4", "basis": "built",
+         "claim": f"Per frame the 128-point processor rotates {rc[128]['general_rotations']} complex words in rotation units "
+                  f"(64 points: {rc[64]['general_rotations']}, 32: {rc[32]['general_rotations']}): the paper's two "
+                  f"Gaussian-integer units and table units on {rc[128]['micro_pipelines']} micro-rotation pipelines (64 points: "
+                  f"{rc[64]['micro_pipelines']}, 32: {rc[32]['micro_pipelines']}), each shared by two table units whose pairs "
+                  f"arrive on opposite clocks. Table units: angle errors up to {ua['paper']:.1e} rad and gain errors up to "
+                  f"{ug['paper']:.1e} (paper's set, 8 micro-rotations), {ua['fine']:.1e} rad and {ug['fine']:.1e} (fine set, 16).",
+         "evidence": "table_units, rotation_counts (entries that pass the micro-rotations, including the angle-0 entries "
+                     "of units A, which apply their gain sqrt 2); directions chosen by exhaustive search over the 2^n sequences",
          "reproduce": "python3 -m pdct info"},
-        {"id": "C5", "basis": "built",
-         "claim": "RSD-2 and RSD-3 as drawn in Fig. 6 cannot give the gains the flow graph needs "
-                  f"({_pc(note[2]['relative_error'], 0)} and {_pc(note[3]['relative_error'], 0)} at the best binary point); "
-                  f"RSD-1 can ({_pc(note[1]['relative_error'], 2)}). Here RSD-2 and RSD-3 give "
-                  f"{_pc(cpaper[2]['gain_err'], 3)} and {_pc(cpaper[3]['gain_err'], 3)}.",
-         "evidence": "constants.fig6_note: U\u2096\u00b7|a\u2096 + jb\u2096|\u00b7D\u2096 for the drawn shift sets, binary point placed where it comes closest",
-         "reproduce": "pytest python/tests/test_rotator.py -k fig6"},
-        {"id": "C6", "basis": "built",
-         "claim": "The 16-point processor keeps all seven rotations in two shared units, four in stage 4 and three in stage 5, "
-                  "with the Gaussian integers of Table 2.",
-         "evidence": f"core16: SQNR {s(16, 'paper', 16):.1f} dB (paper constants) and {s(16, 'fine', 24):.1f} dB (fine, W = 24)",
-         "reproduce": "pytest python/tests -k sixteen"},
-        {"id": "C7", "basis": "built",
-         "claim": f"On {n_img} photographs from {sizes[0][1]} \u00d7 {sizes[0][0]} to {sizes[-1][1]} \u00d7 {sizes[-1][0]} pixels the 8 \u00d7 8 "
-                  "processor with the paper's constants gives a mean SSIM of "
-                  + ", ".join(f"{v:.4f}" for v in ssim8) + " at W = 8, 10, 12, 14, 16 (16 \u00d7 16: "
-                  + ", ".join(f"{v:.4f}" for v in ssim16) + ").",
-         "evidence": "photos: reconstruction by a double-precision inverse DCT, rounded to 8 bits; Tables 6 and 7 of the "
-                     "paper (BSD-100) are quoted beside it on the page",
+        {"id": "E5", "basis": "built",
+         "claim": "On 12 photographs at their own sizes, the 2-D processors with the paper's constants at W = 12 give a PSNR of "
+                  + ", ".join(f"{pooled_psnr(n, 12):.1f}" for n in A.SIZES) + " dB with 8 x 8 ... 128 x 128 blocks. Each "
+                  "doubling of the block side costs about one bit: with the fine constants the 8 x 8 result "
+                  f"({target:.1f} dB) takes W = " + ", ".join(str(w_needed[n]) for n in A.SIZES) + " and an exact "
+                  "reconstruction W = " + ", ".join(str(exact_from[n] or f"> {max(A.WS_PHOTO)}") for n in A.SIZES)
+                  + "; the paper's constants stop at " + ", ".join(f"{cap[n]:.1f}" for n in A.SIZES)
+                  + " dB whatever the word length.",
+         "evidence": "photos: reconstruction by a double-precision inverse DCT rounded to 8 bits; PSNR of the mean squared "
+                     f"error over the 12 photographs (an exact reconstruction counts as zero error), W = "
+                     + ", ".join(str(w) for w in A.WS_PHOTO) + "; SSIM and every photograph on the page",
          "reproduce": "python3 scripts/make_artifact.py"},
-        {"id": "C8", "basis": "built",
-         "claim": f"The 8 \u00d7 8 2-D processor returns its first coefficient {pipeline2d.LATENCY_2D} clocks after the first pixel and "
-                  f"then one coefficient per clock: a 1080p frame takes {hd['clocks_per_frame']:,} clocks, "
-                  f"{hd['clocks_per_frame'] / f8 / 1e3:.2f} ms at the {f8} MHz of Table 3.",
-         "evidence": "pipeline2d cycle model = bit-accurate model on the 2-D vector sets; clock frequency quoted from the paper",
-         "reproduce": "pytest python/tests/test_dct2d.py"},
-        {"id": "C9", "basis": "built",
-         "claim": f"Zonal compression (64:k and 256:k, k = 1, 3, 6, 10) from the processor's coefficients at W = "
-                  f"{d['compression']['w']} reconstructs within {gap:.3f} dB of double precision.",
-         "evidence": "compression: four photographs",
+        {"id": "E6", "basis": "built",
+         "claim": "Zonal compression (64:1, 16:1, 4:1 of every block, zig-zag order) from the processor's coefficients against "
+                  "double precision, largest gap over four photographs and the three ratios: at W = 12 "
+                  + ", ".join(f"{gap[(n, 12)]:.2f}" for n in (8, 16, 32, 64, 128)) + " dB, at W = 16 "
+                  + ", ".join(f"{gap[(n, 16)]:.2f}" for n in (8, 16, 32, 64, 128))
+                  + " dB (8 x 8 ... 128 x 128); larger blocks need the longer words.",
+         "evidence": "compression: four photographs, five block sizes",
          "reproduce": "python3 scripts/make_artifact.py"},
-        {"id": "C10", "basis": "built",
-         "claim": f"Register switching activity of the 8-point pipeline at W = 12: {tphoto['total']:.0f} bit toggles per clock on "
-                  f"photograph rows, {trand['total']:.0f} on random samples; stage 4 accounts for {st4 * 100:.0f} %.",
-         "evidence": "toggle_activity: cycle model, every register, Hamming distance between consecutive clocks",
-         "reproduce": "python3 scripts/make_artifact.py"},
-        {"id": "C11", "basis": "built",
-         "claim": f"Each of {len(ctrl)} deliberate faults (constants, rounding rules, delay-line taps, output order) makes at least "
-                  "one vector set fail.",
+        {"id": "E7", "basis": "built",
+         "claim": f"Each of {len(ctrl)} deliberate faults (constants, rounding rules, delay-line taps, output order, the table "
+                  "units, the reversed frames, the shared pipeline, the output memory) makes at least one vector set fail.",
          "evidence": "; ".join(f"{c['fault']}: {len(c['failing'])} sets" for c in ctrl),
          "reproduce": "python3 scripts/make_artifact.py"},
-        {"id": "C12", "basis": "ci",
-         "claim": f"The RTL reproduces every streamed vector set ({len(stream_sets)} sets: 8-point and 8 \u00d7 8 2-D, paused input "
-                  "included) word for word, with the first output on the expected clock.",
-         "evidence": "CI job rtl: Icarus Verilog test benches sim/tb_pdct8_core.v, sim/tb_pdct8_2d.v; Verilator lint",
-         "reproduce": "python3 scripts/run_rtl.py"},
-        {"id": "C13", "basis": "ci",
-         "claim": f"The HLS kernels (8-point and 2-D cycle-exact, 16-point per frame) and the MATLAB model reproduce all "
-                  f"{len(vec)} vector sets.",
-         "evidence": "CI jobs hls-csim (g++ with the stand-in and the official ap_int headers) and octave",
-         "reproduce": "python3 scripts/run_hls_csim.py; octave --eval \"addpath('matlab'); run_tests\""},
-        {"id": "C14", "basis": "paper",
+        {"id": "E8", "basis": "built",
+         "claim": "Bits switched per clock at W = 8 on photograph rows: "
+                  + ", ".join(f"{s_photo[n]['reg'] + s_photo[n]['srl'] + s_photo[n]['ram']:.0f}" for n in (8, 16, 32, 64, 128))
+                  + " (8 ... 128 points); a leaf switches only on the clocks it is enabled.",
+         "evidence": "switching: cycle models, every register, delay line and memory (activity input of the projection)",
+         "reproduce": "python3 scripts/make_artifact.py"},
+        {"id": "E9", "basis": "local",
+         "claim": f"The generated RTL of the 16- to 128-point processors (rtl/gen) reproduces all {len(stream_sets)} streamed "
+                  "vector sets word for word, with the first output on the expected clock; the 8-point and 8 x 8 sets pass too. "
+                  "Every length, 8 x 8 and both constant sets also pass at every word length from 8 to 16 bits: 108 configurations.",
+         "evidence": "scripts/run_rtl_vsim.py: the repository's cycle-based Verilog simulator (IEEE 1364 width and sign "
+                     "rules), every set; scripts/run_rtl.py --sweep: Icarus Verilog, words made on the spot; CI job rtl",
+         "reproduce": "python3 scripts/run_rtl_vsim.py; python3 scripts/run_rtl.py --sweep"},
+        {"id": "E10", "basis": "local",
+         "claim": f"The HLS kernels (8-point and 8 x 8 cycle-exact, 16- to 128-point frame functions) reproduce all {len(vec)} "
+                  "vector sets.",
+         "evidence": "scripts/run_hls_csim.py: g++ C simulation with the stand-in ap_int headers",
+         "reproduce": "python3 scripts/run_hls_csim.py"},
+        {"id": "E11", "basis": "ci",
+         "claim": "The Icarus Verilog test benches, C simulation with the official ap_int headers and the MATLAB model under Octave "
+                  f"reproduce all {len(vec)} vector sets; Verilator lints every design.",
+         "evidence": "CI jobs rtl (Icarus Verilog, Verilator lint), hls-csim and octave (.github/workflows/ci.yml), on every push",
+         "reproduce": "python3 scripts/run_rtl.py; octave --eval \"addpath('matlab'); run_tests\""},
+        {"id": "E12", "basis": "paper",
          "claim": "Artix-7 XC7A25T, WL = 8, Vivado 2019.1: 8-point 352 LUT, 440 FF, no DSP, 256 MHz, 80 mW, latency 51 clocks; "
                   "16-point 468 LUT, 621 FF, 198 MHz, 112 mW, latency 89 clocks.",
          "evidence": "Tables 3 and 4 of the paper", "reproduce": "-"},
-        {"id": "C15", "basis": "pending",
-         "claim": "LUT, FF, clock frequency and power of this repository's RTL on the same device.",
-         "evidence": "not synthesised here; scripts/vivado_synth.tcl and artifact/data/fpga_measured.template.json",
-         "reproduce": "vivado -mode batch -source scripts/vivado_synth.tcl"},
+        {"id": "E13", "basis": "projected",
+         "claim": "Projected on the same device at WL = 8 (paper's constants): "
+                  + "; ".join(f"{m}-point {_fmt(p[m]['lut'])} LUT, {_fmt(p[m]['ff'])} FF, {p[m]['bram18']:.0f} RAMB18, 0 DSP, "
+                              f"{p[m]['mhz']:.0f} MHz, {p[m]['mw']:.0f} mW" for m in (32, 64, 128)) + ".",
+         "evidence": "fpga: the paper's 16-point design plus this repository's added units counted primitive by primitive; "
+                     "clock from the 16-point critical path with routing growth; power anchored on the paper's measurements "
+                     "with this repository's switching counts. Ranges and assumptions on the page and in docs/projection.md",
+         "reproduce": "python3 -m pdct project"},
+        {"id": "E14", "basis": "local",
+         "claim": f"Synthesised with {area['tool']} for the FPGA family of the paper (Xilinx 7-series, W = 8, the paper's constants) the RTL of "
+                  "16, 32, 64 and 128 points takes " + ", ".join(_fmt(q["lut"] + q["lut_ram"]) for q in small) + " LUTs and "
+                  + ", ".join(_fmt(q["ff"]) for q in small) + " flip-flops, no DSP slice and no block RAM. Each of the "
+                  f"{sum(q['netlist_simulation'] for q in area['rows'])} netlists (8 to 128 points, W = 8, 12, 16, both constant sets) returns every "
+                  "word on its clock.",
+         "evidence": "artifact/data/yosys_xc7.json: out of context, before placement, delay lines in flip-flops; netlists simulated in Icarus "
+                     "Verilog with the cell models of Yosys",
+         "reproduce": "python3 scripts/yosys_synth.py"},
     ]
+
+
+# ============================================================================ plans
+def plans() -> list[dict]:
+    """The DCT-IV units of 16, 32 and 64 points as data: table units (scale terms, micro-rotation
+    shifts, every entry with its quadrant and directions), FFT stages and output order.  The
+    results page computes the 32- to 128-point processors from these tables with its own
+    arithmetic and checks every entry's realised angle against its target."""
+    def unit(u):
+        return {"name": u.name, "gain": u.gain, "G": u.G, "E": u.E, "U": [list(t) for t in u.U],
+                "D": [list(t) for t in u.D], "shifts": list(u.shifts),
+                "entries": [[e.kind, e.angle, e.quad, "".join("+" if v > 0 else "-" for v in e.sigma)]
+                            for e in u.entries]}
+    out = []
+    for mode in ("paper", "fine"):
+        for N in (16, 32, 64):
+            pl = dct4.plan(N, mode)
+            out.append({"N": N, "mode": mode, "unit_a": unit(pl.unit_a), "unit_p": unit(pl.unit_p),
+                        "stages": [{"span": st.span, "twiddle": st.twiddle, "table": list(st.table),
+                                    "unit": unit(st.unit) if st.unit is not None else None} for st in pl.stages],
+                        "post_l": list(pl.post_l)})
+    return out
 
 
 # ============================================================================ collect
 def collect(root: Path = ROOT, log=lambda s: None) -> dict:
     d: dict = {"schema": SCHEMA}
     d["meta"] = {"citation": CITATION,
-                 "repository": "https://github.com/VKHS/Novel-low-power-pipelined-DCT-processor-for-real-time-IoT-applications",
+                 "repository": "https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT-Extended",
+                 "base_repository": "https://github.com/VKHS/Low-power-pipelined-DCT-processor-IoT",
                  "source": source_digest(root), "environment": environment(),
                  "commands": {"rebuild": "python3 scripts/make_artifact.py", "verify": "python3 scripts/make_artifact.py --check",
                               "node": "node artifact/tests/selfcheck.js artifact/index.html"}}
@@ -440,12 +626,16 @@ def collect(root: Path = ROOT, log=lambda s: None) -> dict:
     log("constants")
     d["constants"] = constants()
     d["ss2_limit"] = ss2_limit()
+    d["table_units"] = A.table_units()
+    d["plans"] = plans()
+    d["rotation_counts"] = A.rotation_counts()
     log("vectors")
     d["vectors"] = vector_sets(root)
     log("accuracy 1-D")
     d["accuracy_1d"] = A.accuracy_1d()
     log("range")
     d["overflow"] = A.overflow_scan()
+    d["range_scan"] = A.range_scan()
     log("photographs")
     d["photos"] = A.photos()
     log("compression")
@@ -453,11 +643,18 @@ def collect(root: Path = ROOT, log=lambda s: None) -> dict:
     log("resolution ladder")
     d["ladder"] = A.resolution_ladder()
     log("implementation")
+    d["timing"] = A.timing()
+    d["inventory"] = A.resource_inventory()
+    d["breakdown"] = {"128_paper_w8": A.unit_breakdown(128, "paper", 8), "32_paper_w8": A.unit_breakdown(32, "paper", 8)}
     d["implementation"] = {"latency": pipeline8.LATENCY, "latency_2d": pipeline2d.LATENCY_2D,
                            "stages": A.stage_timing(),
                            "registers": {f"{m}_w{w}": A.register_inventory(w, m) for m in rotator.MODE_NAMES for w in (8, 12, 16)},
-                           "adders": {m: A.adder_inventory(m) for m in rotator.MODE_NAMES},
-                           "toggles": A.toggle_activity()}
+                           "adders": {m: A.adder_inventory(m) for m in rotator.MODE_NAMES}}
+    log("switching")
+    d["switching"] = A.switching()
+    log("projection")
+    d["fpga"] = A.fpga_projection()
+    d["area"] = json.loads((root / "artifact" / "data" / "yosys_xc7.json").read_text(encoding="utf-8"))
     log("controls")
     d["controls"] = controls(root)
     log("cross-checks")

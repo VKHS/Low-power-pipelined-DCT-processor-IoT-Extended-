@@ -4,12 +4,18 @@
 #   vivado -mode batch -source scripts/vivado_synth.tcl
 #   vivado -mode batch -source scripts/vivado_synth.tcl -tclargs pdct8_core 8 0 3.9
 #   vivado -mode batch -source scripts/vivado_synth.tcl -tclargs pdct8_2d 12 0 5.0
-# Arguments: top (pdct8_core | pdct8_2d), W, MODE (0 the paper's constants,
-# 1 the fine constants), clock period in ns.  The defaults are the configuration
-# of Table 3 of the paper: 8-point, WL = 8, 3.9 ns (256 MHz).
+#   vivado -mode batch -source scripts/vivado_synth.tcl -tclargs pdct128_paper 8 0 5.3
+# Arguments: top, W, MODE, clock period in ns.
+#   top   pdct8_core | pdct8_2d (MODE 0: the paper's constants, 1: the fine ones)
+#         pdct16_paper | pdct32_paper | pdct64_paper | pdct128_paper and the
+#         *_fine variants (rtl/gen; the constant set is in the module, MODE unused)
+# The defaults are the configuration of Table 3 of the paper: 8-point, WL = 8,
+# 3.9 ns (256 MHz).  For the 32- to 128-point processors, the projected clocks
+# (docs/projection.md) are 5.19, 5.26 and 5.32 ns at WL = 8.
 # Part: Artix-7 XC7A25T (the device of the paper).
 # Reports (utilisation, timing, power with the default switching activity) go
-# to build/vivado_<top>_w<W>_m<MODE>/.
+# to build/vivado_<top>_w<W>_m<MODE>/; their figures go into
+# artifact/data/fpga_measured.json (template next to it).
 # ============================================================================
 set root   [file dirname [file dirname [file normalize [info script]]]]
 set top    pdct8_core
@@ -25,8 +31,14 @@ set out  $root/build/vivado_${top}_w${w}_m${mode}
 file mkdir $out
 
 read_verilog [glob $root/rtl/*.v]
-synth_design -top $top -part $part -include_dirs $root/rtl -mode out_of_context \
-    -generic W=$w -generic MODE=$mode
+if {[string match pdct8_* $top]} {
+    synth_design -top $top -part $part -include_dirs $root/rtl -mode out_of_context \
+        -generic W=$w -generic MODE=$mode
+} else {
+    read_verilog $root/rtl/gen/$top.v
+    synth_design -top $top -part $part -include_dirs $root/rtl -mode out_of_context \
+        -generic W=$w -generic B_IN=8 -generic F_IN=0
+}
 create_clock -name clk -period $period [get_ports clk]
 opt_design
 place_design

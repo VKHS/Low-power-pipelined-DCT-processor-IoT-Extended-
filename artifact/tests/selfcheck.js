@@ -5,9 +5,10 @@
  *
  * - SHA-256 (the page's own implementation) against Node's crypto, and the digests of every
  *   vector file against artifact/data/evidence.json
- * - the page model (artifact/src/model.js) against all golden vector sets, clock by clock for the
- *   streamed sets, and deliberate faults that the vectors must catch
- * - the rotation constants of the page model against the build record
+ * - the page model (artifact/src/model.js) against all golden vector sets (the 8-point and 8 x 8
+ *   sets clock by clock, the 16- to 128-point sets frame by frame and word by word), and
+ *   deliberate faults that the vectors must catch
+ * - the rotation constants and every table-unit entry of the page model against the build record
  * - freshness of evidence.json (source digest recomputed here), and, if present, that index.html
  *   embeds exactly these data and requests nothing from the network
  */
@@ -38,6 +39,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 const evidence = JSON.parse(fs.readFileSync(path.join(ART, 'data', 'evidence.json'), 'utf8'));
+Model.usePlans(evidence.plans);
 const manifest = JSON.parse(read('vectors', 'manifest.json'));
 const SETS = Object.keys(manifest);
 const SUFFIX = { in: 'in.txt', out: 'out.txt', stim: 'stim.hex', expect: 'expect.hex' };
@@ -101,6 +103,11 @@ const FAULTS = [
   ['stage 4 takes X7 from tap 9', { tables: tab((t) => { t.s4Out[7] = 'DL8'; }) }],
   ['stage 3 sends x‴7 before x‴4', { tables: tab((t) => { [t.s3Out[0], t.s3Out[1]] = [t.s3Out[1], t.s3Out[0]]; }) }],
   ['clock enable tied high', { ignoreEnable: true }],
+  ['table unit A: first direction bit of entry 1 inverted', { plan: (q) => { const e = q.unit_a.entries[1]; e[3] = (e[3][0] === '+' ? '-' : '+') + e[3].slice(1); } }],
+  ['table unit P: two output positions exchanged', { plan: (q) => { [q.post_l[0], q.post_l[1]] = [q.post_l[1], q.post_l[0]]; } }],
+  ['W8 twiddle e^(j3pi/4) applied as e^(jpi/4)', { plan: (q) => { for (const st of q.stages) if (st.twiddle === 'p4') st.table = st.table.map((k) => (k === 'jw8' ? 'w8' : k)); } }],
+  ['FFT butterflies truncate', { fftTrunc: true }],
+  ['micro-rotations without the carry-in', { microTrunc: true }],
 ];
 check(`each of ${FAULTS.length} deliberate faults makes at least one set fail`, () => {
   const out = [];
@@ -130,6 +137,19 @@ check('rotation errors computed by the page model equal the build record', () =>
   }
   return `${n} rotations`;
 });
+check('every table-unit entry: realised angle and gain recomputed here equal the build record', () => {
+  let n = 0;
+  for (const p of evidence.plans) {
+    for (const r of Model.tableCheck(p)) {
+      const e = evidence.table_units.find((u) => u.unit === r.unit && u.mode === p.mode && u.dct4 === p.N);
+      ok(e && r.ok, `${p.mode} ${r.unit}: entry targets`);
+      ok(Math.abs(r.worst - Math.abs(e.max_angle_err)) <= 1e-12 + 2e-6 * Math.abs(e.max_angle_err), `${p.mode} ${r.unit}: angle`);
+      ok(Math.abs(r.gainErr - e.gain_err) <= 1e-12 + 2e-6 * Math.abs(e.gain_err), `${p.mode} ${r.unit}: gain`);
+      n += r.entries;
+    }
+  }
+  return `${n} entries`;
+});
 
 console.log('Build record');
 function sourceDigest() {
@@ -155,7 +175,7 @@ check('every cross-check and every control of the Python run passed', () => {
   return `${evidence.cross_checks.length} checks, ${evidence.controls.length} controls`;
 });
 check('every claim has a basis, evidence and a command', () => {
-  const kinds = new Set(['built', 'ci', 'paper', 'pending']);
+  const kinds = new Set(['built', 'local', 'ci', 'pending', 'paper', 'projected']);
   for (const c of evidence.claims) {
     ok(kinds.has(c.basis), `${c.id}: basis ${c.basis}`);
     ok(c.claim && c.evidence && c.reproduce, `${c.id}: incomplete`);

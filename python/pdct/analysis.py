@@ -1,5 +1,7 @@
-"""Experiments: word-length sweeps, range checks, photographs at several sizes, compression,
-the resolution ladder, implementation inventory and switching activity of the pipeline.
+"""Experiments of the 8- to 128-point processors: word-length sweeps, the range scan of every
+node, the table units, photographs at their own sizes with 8 x 8 to 128 x 128 blocks, zonal
+compression against the block size, the resolution ladder, timing, inventory, switching activity
+and the FPGA projection.
 
 Every function returns plain lists and dicts (JSON-serialisable); ``evidence.collect`` runs
 them all for the results page and ``scripts/report.py`` prints them as docs/results.md.
@@ -10,13 +12,17 @@ import itertools
 
 import numpy as np
 
-from . import core8, core16, dct2d, images, pipeline8, reference, rotator
-from .core8 import Config
+from . import activity, core8, core16, dct2d, dct4, images, inventory, pipeline8, projection
+from . import reference, rotator, scalable, stream, trot
+from .core8 import Config, align_input
 from .pipeline2d import LATENCY_2D
 
 WS = tuple(range(8, 17))
 WS_IMG = (8, 10, 12, 14, 16)
+WS_PHOTO = (8, 10, 12, 13, 14, 15, 16, 18, 20)
 MODES = rotator.MODE_NAMES
+SIZES = scalable.SIZES                     # 8, 16, 32, 64, 128
+LONG = (32, 64, 128)
 
 #: numbers quoted from the paper (Khalili Sadaghiani & Forouzandeh, JRTIP 20:49, 2023)
 PAPER = {
@@ -62,32 +68,292 @@ PAPER = {
 }
 
 
+
 def sqnr_db(ref, approx) -> float:
     ref, approx = np.asarray(ref, float), np.asarray(approx, float)
     return float(10 * np.log10((ref ** 2).sum() / ((approx - ref) ** 2).sum()))
 
 
 # ============================================================================ 1-D accuracy
-def accuracy_1d(n_inputs: int = 20000, seed: int = 0) -> dict:
+FRAMES_1D = {8: 20000, 16: 10000, 32: 5000, 64: 2500, 128: 1250}
+
+
+def accuracy_1d(seed: int = 0) -> dict:
+    """SQNR and RMS error of every processor against the double-precision DCT, uniform random
+    8-bit frames (160 000 samples per size), W = 8 ... 16 and W = 24 (constant errors only)."""
     rng = np.random.default_rng(seed)
-    x8 = rng.integers(-128, 128, (n_inputs, 8))
-    x16 = rng.integers(-128, 128, (n_inputs // 2, 16))
-    r8, r16 = reference.dct(x8), reference.dct(x16)
     rows = []
-    for n, x, r, fn in ((8, x8, r8, core8.dct8_approx), (16, x16, r16, core16.dct16_approx)):
+    for M in SIZES:
+        x = rng.integers(-128, 128, (FRAMES_1D[M], M))
+        r = reference.dct(x)
         for mode in MODES:
-            for w in WS:
-                y = fn(x, Config(w=w, mode=mode))
-                rows.append({"n": n, "mode": mode, "w": w, "sqnr": sqnr_db(r, y),
-                             "rms": float(np.sqrt(np.mean((y - r) ** 2)))})
-            y = fn(x, Config(w=24, mode=mode))
-            per = [sqnr_db(r[:, k], y[:, k]) if np.any(y[:, k] != r[:, k]) else None for k in range(n)]
-            rows.append({"n": n, "mode": mode, "w": 24, "sqnr": sqnr_db(r, y), "per_output": per,
-                         "rms": float(np.sqrt(np.mean((y - r) ** 2)))})
-    return {"inputs": n_inputs, "rows": rows}
+            for w in WS + (24,):
+                y = scalable.dct_approx(x, M, Config(w=w, mode=mode))
+                rows.append({"n": M, "mode": mode, "w": w, "sqnr": sqnr_db(r, y),
+                             "rms": float(np.sqrt(np.mean((y - r) ** 2))),
+                             "max_err": float(np.max(np.abs(y - r)))})
+    return {"frames": FRAMES_1D, "rows": rows}
 
 
 # ============================================================================ range
+def _probe(v_list, M, cfg):
+    trot.PROBE = {}
+    try:
+        scalable.dct_internal(v_list, M, cfg)
+        return trot.PROBE
+    finally:
+        trot.PROBE = None
+
+
+def _node_limit(name: str, w: int, mode: str) -> int:
+    kind = name.rsplit(".", 1)[1]
+    if kind == "micro":
+        N = int(name.split(".")[0].split("_")[1])
+        pl = dct4.plan(N, mode)
+        u = pl.unit_a if ".uA" in name else (pl.unit_p if ".uP" in name else
+                                             [s.unit for s in pl.stages if s.twiddle == "trot"][0])
+        return 1 << (trot.widths(w, u)["micro"] - 1)
+    return 1 << (w if kind == "wide" else w - 1)
+
+
+def range_scan(ws=(8, 10, 12, 16), n_random: int = 2000, seed: int = 0) -> dict:
+    """Largest magnitude of every word of the 32-, 64- and 128-point processors against its
+    register range.  Inputs: for every node the two sign patterns that maximise and minimise it
+    (from its exact linear coefficients, found with impulses), random frames and random
+    extreme frames.  ``fill`` = largest |value| / register range; < 1 means no overflow."""
+    rng = np.random.default_rng(seed)
+    big = 1 << 30
+    rows = []
+    for M in LONG:
+        for mode in MODES:
+            imp = [np.array([big if j == i else 0 for j in range(M)], dtype=np.int64) for i in range(M)]
+            P = _probe(imp, M, Config(w=24, mode=mode))
+            names = sorted(P)
+            xs = []
+            for k in names:
+                for a in P[k]:
+                    c = np.asarray(a, float) / big
+                    xs += [np.where(c >= 0, 127, -128), np.where(c >= 0, -128, 127)]
+            xs = np.array(xs + list(rng.integers(-128, 128, (n_random, M)))
+                          + list(np.where(rng.random((n_random, M)) < 0.5, -128, 127)))
+            for w in ws:
+                cfg = Config(w=w, mode=mode)
+                v = [align_input(xs[:, i], cfg) for i in range(M)]
+                Pw = _probe(v, M, cfg)
+                worst, wname, classes = 0.0, "", {}
+                for k in names:
+                    mx = max(int(np.max(np.abs(a))) for a in Pw[k])
+                    fill = mx / _node_limit(k, w, mode)
+                    cls = k.split(".", 1)[1] if "." in k else k
+                    cls = cls if not cls.startswith("F.") else "F." + cls.split(".", 2)[-1]
+                    classes[cls] = max(classes.get(cls, 0.0), fill)
+                    if fill > worst:
+                        worst, wname = fill, k
+                rows.append({"n": M, "mode": mode, "w": w, "inputs": int(len(xs)), "node_groups": len(names),
+                             "words": int(sum(len(P[k]) for k in names)), "max_fill": worst, "max_node": wname,
+                             "fill_by_class": {k: round(v, 4) for k, v in sorted(classes.items())},
+                             "overflow": bool(worst >= 1.0)})
+    return {"rows": rows}
+
+
+# ============================================================================ table units
+def table_units() -> list[dict]:
+    """Every table unit of the DCT-IV units: entries, micro-rotations, scale-up and scale-down,
+    angle and gain errors, ROM bits."""
+    rows = []
+    for mode in MODES:
+        for N in (16, 32, 64):
+            for u in dct4.plan(N, mode).trot_units():
+                r = trot.report(u)
+                r.update({"mode": mode, "dct4": N, "U_terms_list": [list(t) for t in u.U],
+                          "D_terms_list": [list(t) for t in u.D]})
+                rows.append(r)
+    return rows
+
+
+def rotation_counts() -> list[dict]:
+    """Rotations per transform and rotation hardware of every size (paper's constants)."""
+    rows = []
+    for M in SIZES:
+        if M == 8:
+            rows.append({"n": 8, "general_rotations": 3, "units": ["COR.1-3 (Gaussian, 3 entries)"],
+                         "micro_pipelines": 0})
+            continue
+        if M == 16:
+            rows.append({"n": 16, "general_rotations": 7,
+                         "units": ["COR.1-3 (Gaussian, 3 entries)", "O1-O4 (Gaussian, 4 entries)"],
+                         "micro_pipelines": 0})
+            continue
+        pr = stream.Processor(M, 12, "paper")
+        units, pipes, rot = ["COR.1-3 (Gaussian, 3 entries)", "O1-O4 (Gaussian, 4 entries)"], 0, 7
+        for name, nd in pr.leaves.items():
+            lf = nd.obj
+            if hasattr(lf, "cordics") and lf.cordics:
+                pipes += len(lf.cordics)
+                for e in lf.elems:
+                    if type(e).__name__ == "Trot":
+                        n_rot = sum(1 for en in e.u.entries if en.kind == trot.ROT)
+                        units.append(f"{e.u.name} ({e.u.period} entries)")
+                        rot += n_rot
+        rows.append({"n": M, "general_rotations": rot, "units": units, "micro_pipelines": pipes})
+    return rows
+
+
+# ============================================================================ photographs
+def _image_metrics(img, w, mode, n) -> dict:
+    c = dct2d.image_coefficients(img, w, mode, n)
+    rec = dct2d.reconstruct(c, img.shape)
+    out = np.clip(np.round(rec), 0, 255)
+    ref = dct2d.image_coefficients(img, None, n=n)
+    ps = dct2d.psnr(img, out)
+    return {"psnr": None if ps == float("inf") else ps, "exact": ps == float("inf"),
+            "ssim": dct2d.ssim(img, out), "coef_err_rms": float(np.sqrt(np.mean((c - ref) ** 2)))}
+
+
+def photos(ws=WS_PHOTO, sizes=SIZES) -> dict:
+    """Every native-size photograph through the 2-D processors with 8 x 8 ... 128 x 128 blocks
+    (no compression): PSNR and SSIM of the reconstruction (double-precision inverse DCT,
+    rounded to 8 bits)."""
+    rows = []
+    for name in images.NATIVE:
+        img = np.asarray(images.load(name))
+        for n in sizes:
+            for mode in MODES:
+                for w in ws:
+                    rows.append({"image": name, "shape": list(img.shape), "n": n, "mode": mode, "w": w,
+                                 **_image_metrics(img, w, mode, n)})
+    return {"images": [{"name": nm, "shape": list(images.load(nm).shape)} for nm in images.NATIVE], "rows": rows}
+
+
+ZONAL_FRACTIONS = (1 / 64, 1 / 16, 1 / 4)
+
+
+def compression(names=("camera", "chelsea", "coffee", "retina"), w: int = 12, mode: str = "paper",
+                sizes=SIZES) -> dict:
+    """Zonal compression against the block size: keep the first n^2 f coefficients of the zig-zag
+    scan of every n x n block (f = 1/64, 1/16, 1/4: 64:1, 16:1, 4:1), processor (W = 12 and W = 16)
+    against double precision."""
+    rows = []
+    for name in names:
+        img = np.asarray(images.load(name))
+        for n in sizes:
+            fl = dct2d.image_coefficients(img, None, n=n)
+            hws = {ww: dct2d.image_coefficients(img, ww, mode, n) for ww in (w, 16)}
+            for f in ZONAL_FRACTIONS:
+                k = max(1, round(n * n * f))
+                m = dct2d.zonal_mask(n, k)
+                rec_fl = np.clip(np.round(dct2d.reconstruct(fl * m, img.shape)), 0, 255)
+                row = {"image": name, "n": n, "keep": k, "ratio": f"{round(1 / f)}:1",
+                       "psnr_float": dct2d.psnr(img, rec_fl), "ssim_float": dct2d.ssim(img, rec_fl)}
+                for ww, hw in hws.items():
+                    rec = np.clip(np.round(dct2d.reconstruct(hw * m, img.shape)), 0, 255)
+                    row[f"psnr_w{ww}"] = dct2d.psnr(img, rec)
+                    row[f"ssim_w{ww}"] = dct2d.ssim(img, rec)
+                rows.append(row)
+    return {"w": w, "mode": mode, "rows": rows}
+
+
+def latency_2d(n: int, mode: str = "paper") -> int:
+    """Enabled clocks from the first pixel to the first coefficient of the n x n 2-D processor
+    (row processor, n^2-word transpose memory, column processor, as the 8 x 8 one)."""
+    if n == 8:
+        return LATENCY_2D
+    lat = 19 if n == 8 else stream.timing(n, mode)["latency"]
+    return lat + n * n + 1 + lat
+
+
+def frame_timing(shape, n: int = 8) -> dict:
+    """Clocks of one frame through the n x n 2-D processor at one pixel per clock."""
+    h, w = shape
+    hp, wp = h + (-h) % n, w + (-w) % n
+    pixels = hp * wp
+    return {"padded": [hp, wp], "blocks": pixels // (n * n), "pad_fraction": pixels / (h * w) - 1,
+            "clocks_per_frame": pixels, "first_coefficient_clock": latency_2d(n)}
+
+
+def resolution_ladder(ws=(8, 12, 16), mode: str = "paper", sizes=SIZES) -> dict:
+    rows = []
+    for v in images.ladder():
+        for n in sizes:
+            for w in ws:
+                rows.append({"source": v["source"], "size": v["size"], "shape": list(v["shape"]),
+                             "scale": v["scale"], "n": n, "w": w, "mode": mode,
+                             **_image_metrics(v["image"], w, mode, n), **frame_timing(v["shape"], n)})
+    clocks = {"8-point (Table 3)": PAPER["table3"]["Proposed"][5], "16-point (Table 4)": PAPER["table4"]["Proposed"][5]}
+    proj = {str(M): projection.clock_mhz(M) for M in LONG}
+    return {"mode": mode, "rows": rows, "paper_clock_mhz": clocks, "projected_clock_mhz": proj}
+
+
+# ============================================================================ implementation
+def timing() -> list[dict]:
+    """Latency, output memory and leaf schedule of every streaming processor (cycle model)."""
+    rows = [{"n": 8, "mode": m, "latency": pipeline8.LATENCY, "banks": 0, "leaves": {}} for m in MODES]
+    for M in (16,) + LONG:
+        for mode in MODES:
+            t = stream.timing(M, mode)
+            rows.append({"n": M, "mode": mode, "latency": t["latency"], "banks": t["banks"], "R0": t["R0"],
+                         "spread": t["spread"], "leaves": t["leaves"],
+                         "latency_2d": latency_2d(M, mode)})
+    return rows
+
+
+def resource_inventory(ws=(8, 12, 16)) -> list[dict]:
+    """Primitive counts of this repository's RTL (``inventory``) for every size and word length."""
+    rows = []
+    for mode in MODES:
+        for w in ws:
+            for M in SIZES:
+                rows.append(inventory.summary(M, mode, w))
+    return rows
+
+
+def unit_breakdown(M: int = 128, mode: str = "paper", w: int = 8) -> list[dict]:
+    d = inventory.inventory(M, mode, w)
+    return [{"unit": n, "part": inventory.part_of(n), "lut": r.lut, "lut_mem": r.lutm, "ff": r.ff,
+             "adders": r.adders} for n, r in d["rows"]]
+
+
+def switching(n_samples: int = 6000) -> dict:
+    """Bits switched per clock (registers, delay lines, memories) of every streaming processor,
+    for photograph rows and for uniform random samples (``activity``)."""
+    rows = []
+    for src, data in (("photo rows (camera)", activity.photo_stream(n_samples)),
+                      ("uniform random", activity.random_stream(n_samples))):
+        for mode in MODES:
+            for w in (8, 12, 16):
+                a8 = activity.core8_activity(data, w, mode)
+                rows.append({"input": src, "mode": mode, "w": w, "n": 8, "reg": a8["reg"], "srl": 0.0, "ram": 0.0,
+                             "p16": a8["reg"], "new": 0.0})
+                for M in (16,) + LONG:
+                    a = activity.stream_activity(M, data, w, mode)
+                    rows.append({"input": src, "mode": mode, "w": w, "n": M, "reg": a["reg"], "srl": a["srl"],
+                                 "ram": a["ram"], "out": a["out"],
+                                 "p16": a["reg_p16"] + a["srl_p16"] + a["ram_p16"],
+                                 "new": a["reg_new"] + a["srl_new"] + a["ram_new"]})
+    return {"samples": n_samples, "rows": rows}
+
+
+def fpga_projection() -> dict:
+    """Projected FPGA figures (``projection``), their ranges, the sensitivity of the 128-point
+    figures and the cross-check of the two anchors."""
+    out = {"assumptions": projection.NOMINAL.__dict__, "ranges": {k: list(v) for k, v in projection.RANGES.items()},
+           "paper": projection.PAPER, "device": projection.DEVICE, "validation": projection.validation(),
+           "k_fj": {"8": projection.k_fj(8), "16": projection.k_fj(16)}, "rows": [], "power_parts": [],
+           "sensitivity": projection.sensitivity(128)}
+    for mode in MODES:
+        for w in (8, 12, 16):
+            for p in projection.table(mode, w):
+                r = projection.resources(p["M"], mode, w)
+                p.update({"lut_16part": r["lut_16part"], "ff_16part": r["ff_16part"], "lut_new": r["lut_new"],
+                          "ff_new": r["ff_new"], "inventory_lut": r["inventory_lut"], "inventory_ff": r["inventory_ff"]})
+                out["rows"].append(p)
+                if w == 8:
+                    out["power_parts"].append({"M": p["M"], "mode": mode, **projection.power_parts(p["M"], mode, w)})
+    return out
+
+
+# ============================================================================ 8- and 16-point (base repository)
+
 def near_corner(n: int, k: int = 4) -> np.ndarray:
     vals = np.array([-128, -127, 126, 127])
     return vals[np.array(list(itertools.product(range(k), repeat=n)))] if n == 8 else None
@@ -126,72 +392,6 @@ def overflow_scan(n_random: int = 4000, seed: int = 0) -> dict:
     return {"rows": rows}
 
 
-# ============================================================================ photographs
-def _image_metrics(img, w, mode, n) -> dict:
-    c = dct2d.image_coefficients(img, w, mode, n)
-    rec = dct2d.reconstruct(c, img.shape)
-    out = np.clip(np.round(rec), 0, 255)
-    ref = dct2d.image_coefficients(img, None, n=n)
-    ps = dct2d.psnr(img, out)
-    return {"psnr": None if ps == float("inf") else ps, "exact": ps == float("inf"),
-            "ssim": dct2d.ssim(img, out), "coef_err_rms": float(np.sqrt(np.mean((c - ref) ** 2)))}
-
-
-def photos(ws=WS_IMG) -> dict:
-    """Every native-size photograph through both 2-D processors (no compression): PSNR and SSIM
-    of the reconstruction (double-precision inverse DCT, rounded to 8 bits)."""
-    rows = []
-    for name in images.NATIVE:
-        img = np.asarray(images.load(name))
-        for n in (8, 16):
-            for mode in MODES:
-                for w in ws:
-                    rows.append({"image": name, "shape": list(img.shape), "n": n, "mode": mode, "w": w,
-                                 **_image_metrics(img, w, mode, n)})
-    return {"images": [{"name": nm, "shape": list(images.load(nm).shape)} for nm in images.NATIVE], "rows": rows}
-
-
-def compression(names=("camera", "chelsea", "coffee", "retina"), w: int = 12, mode: str = "paper") -> dict:
-    """Zonal compression: keep the first k coefficients of the zig-zag scan of every block
-    (64:k for 8 x 8, 256:k for 16 x 16), processor against double precision."""
-    rows = []
-    for name in names:
-        img = np.asarray(images.load(name))
-        for n, keeps in ((8, (1, 3, 6, 10)), (16, (1, 3, 6, 10))):
-            hw = dct2d.image_coefficients(img, w, mode, n)
-            fl = dct2d.image_coefficients(img, None, n=n)
-            for k in keeps:
-                m = dct2d.zonal_mask(n, k)
-                rec_hw = np.clip(np.round(dct2d.reconstruct(hw * m, img.shape)), 0, 255)
-                rec_fl = np.clip(np.round(dct2d.reconstruct(fl * m, img.shape)), 0, 255)
-                rows.append({"image": name, "n": n, "keep": k, "ratio": f"{n * n}:{k}",
-                             "psnr_hw": dct2d.psnr(img, rec_hw), "ssim_hw": dct2d.ssim(img, rec_hw),
-                             "psnr_float": dct2d.psnr(img, rec_fl), "ssim_float": dct2d.ssim(img, rec_fl)})
-    return {"w": w, "mode": mode, "rows": rows}
-
-
-def frame_timing(shape, n: int = 8) -> dict:
-    """Clocks of one frame through the 8 x 8 2-D processor at one pixel per clock."""
-    h, w = shape
-    hp, wp = h + (-h) % n, w + (-w) % n
-    pixels = hp * wp
-    return {"padded": [hp, wp], "blocks": pixels // (n * n), "pad_fraction": pixels / (h * w) - 1,
-            "clocks_per_frame": pixels, "first_coefficient_clock": LATENCY_2D if n == 8 else None}
-
-
-def resolution_ladder(ws=(8, 12, 16), mode: str = "paper") -> dict:
-    rows = []
-    for v in images.ladder():
-        for n in (8, 16):
-            for w in ws:
-                rows.append({"source": v["source"], "size": v["size"], "shape": list(v["shape"]),
-                             "scale": v["scale"], "n": n, "w": w, "mode": mode,
-                             **_image_metrics(v["image"], w, mode, n), **frame_timing(v["shape"], n)})
-    clocks = {"8-point (Table 3)": PAPER["table3"]["Proposed"][5], "16-point (Table 4)": PAPER["table4"]["Proposed"][5]}
-    return {"mode": mode, "rows": rows, "paper_clock_mhz": clocks}
-
-
-# ============================================================================ implementation
 def register_inventory(w: int = 12, mode: str = "paper") -> list[dict]:
     """Every register of the 8-point pipeline with its width (pipeline8.State, rtl/pdct8_stage*.v)."""
     wid = rotator.widths(w, rotator.MODES[mode])
@@ -280,3 +480,4 @@ def stage_timing() -> list[dict]:
         {"stage": 4, "starts": 11, "output_order": "X0 X1 X2 X3 X4 X5 X6 X7", "latency": 8,
          "storage": "DL (9), PA, PB, PC, RE (2), IM (6)"},
     ]
+
